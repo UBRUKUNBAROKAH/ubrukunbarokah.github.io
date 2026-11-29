@@ -8083,7 +8083,7 @@ function renderAdminSHU(user){
     var owners = hitungShuSahamOwners(poolSHUSaham, jns, ks);
     var ownerList = Object.keys(owners);
     if(kelFilter) ownerList = ownerList.filter(function(n){ return ownerKelompokId(n)===kelFilter; });
-    var totalOwner = ownerList.reduce(function(s,n){ return s+(owners[n]||0); },0);
+    var totalOwner = ownerList.reduce(function(s,n){ return s+Math.round(owners[n]||0); },0);
     html += '<div class="section-label" style="margin-top:14px;">Penerima SHU Saham</div>';
     html += '<div class="hint" style="margin:0 0 8px;">'+ownerList.length+' penerima &middot; total '+rupiah(Math.round(totalOwner))+(kelFilter?' &middot; '+escapeHtml(kelompokName(kelFilter)):'')+'</div>';
     if(totalPersen<100) html += '<div class="hint" style="margin:0 0 8px;">Total alokasi jenis saham baru '+totalPersen+'%, sisanya ('+(100-totalPersen)+'%) belum dibagikan.</div>';
@@ -8113,7 +8113,7 @@ function renderAdminSHU(user){
     var m = nasabah.filter(function(u){ return totalSaldoUser(u)>0; });
     if(m.length===0) m = nasabah.filter(function(u){ return DB.tabunganAccounts.some(function(a){ return a.userId===u.id; }); });
     if(kelFilter) m = m.filter(function(u){ return u.kelompokId===kelFilter; });
-    var totalBHT = m.reduce(function(s,u){ return s + (totalMudharabah>0 ? totalSaldoUser(u)/totalMudharabah*poolBHT : 0); },0);
+    var totalBHT = m.reduce(function(s,u){ return s + Math.round(totalMudharabah>0 ? totalSaldoUser(u)/totalMudharabah*poolBHT : 0); },0);
     html += '<div class="section-label" style="margin-top:14px;">Penerima Bagi Hasil Tabungan</div>';
     html += '<div class="hint" style="margin:0 0 8px;">'+m.length+' penerima &middot; total '+rupiah(Math.round(totalBHT))+(kelFilter?' &middot; '+escapeHtml(kelompokName(kelFilter)):'')+'</div>';
     if(!m.length){
