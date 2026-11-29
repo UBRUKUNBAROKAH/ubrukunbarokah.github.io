@@ -8013,7 +8013,46 @@ function deleteSahamJenis(id){
 // Tanpa penanganan dua skema ini, halaman SHU membaca dana.shu_saham /
 // dana.bagi_hasil_tabungan yang tidak ada (0) sehingga semua pembagian tampil Rp0,
 // padahal uangnya tersimpan di dana.shu.
-function shuPoolSplit(){
+// Dasar hitung SHU yang bisa dipilih admin. "pool" = saldo dana.shu apa adanya
+// (terisi sejak aplikasi dipakai). Opsi lain dihitung ulang dari riwayat angsuran
+// pada rentang tanggal tertentu. Saldo pool asli TIDAK diubah oleh pilihan ini.
+const SHU_DASAR = [
+  { id:'pool',     label:'Saldo pool (sejak pakai aplikasi)', singkat:'Pool' },
+  { id:'januari',  label:'Tahun buku 2026 (Jan–Des)', singkat:'Jan 2026', mulai:'2026-01-01', akhir:'2026-12-31' },
+  { id:'juli',     label:'Sejak Juli 2026 (Jul–Des)', singkat:'Jul 2026', mulai:'2026-07-01', akhir:'2026-12-31' },
+  { id:'semua',    label:'Semua angsuran (2020–2026)', singkat:'Semua', mulai:'', akhir:'9999-12-31' }
+];
+function shuDasarAktif(){
+  const id = (currentSubState && currentSubState.shuDasar) || 'pool';
+  return SHU_DASAR.find(function(d){ return d.id===id; }) || SHU_DASAR[0];
+}
+function shuLabelDasar(){
+  const d = shuDasarAktif();
+  return d.id==='pool' ? '' : ' - '+d.singkat;
+}
+function shuPersenPorsi(){
+  const pools = (((DB.koperasi||{}).aturKeuangan)||{}).pools || [];
+  const p = pools.find(function(x){ return x.id==='shu'; });
+  return p ? (Number(p.persen)||0) : 30;
+}
+// Basis margin angsuran yang masuk ke perhitungan SHU pada satu rentang tanggal.
+// Sama dengan alokasi asli: margin efektif (setelah diskon) / tenor per angsuran.
+function shuMarginPeriode(mulai, akhir){
+  let basis = 0, jumlah = 0;
+  (DB.pembiayaan||[]).forEach(function(p){
+    const efektif = marginEfektifOf(p);
+    const tenor = Number(p.tenor)||0;
+    if(efektif<=0 || !tenor) return;
+    const per = Math.round(efektif/tenor);
+    ((p.riwayatAngsuran)||[]).forEach(function(a){
+      const t = String((a && a.tanggal)||'').slice(0,10);
+      if(!t || (mulai && t < mulai) || (akhir && t > akhir)) return;
+      basis += per; jumlah++;
+    });
+  });
+  return { basis:basis, jumlah:jumlah, shu:Math.round(basis * shuPersenPorsi()/100) };
+}
+function shuPoolAsli(){
   const atur = DB.koperasi.aturKeuangan || {};
   const dana = atur.dana || {};
   const pools = atur.pools || [];
@@ -8021,11 +8060,35 @@ function shuPoolSplit(){
   const pRaw = atur.bagiHasilTabunganPersen!=null ? atur.bagiHasilTabunganPersen : atur.bagiHasilPersen;
   const pTab = Math.max(0, Math.min(100, pRaw!=null ? Number(pRaw)||0 : 50));
   if(punyaPoolBaru){
-    return { bht: dana.bagi_hasil_tabungan||0, saham: dana.shu_saham||0, gabungan:false, pTab };
+    return { bht: dana.bagi_hasil_tabungan||0, saham: dana.shu_saham||0, gabungan:false,
+             total:(dana.bagi_hasil_tabungan||0)+(dana.shu_saham||0), pTab };
   }
   const total = dana.shu||0;
   const bht = Math.round(total * pTab / 100);
   return { bht, saham: total - bht, gabungan:true, total, pTab };
+}
+function shuHitungOf(d){
+  if(!d || d.id==='pool'){
+    const asli = shuPoolAsli();
+    return { basis:asli.total, jumlah:null, shu:asli.total };
+  }
+  return shuMarginPeriode(d.mulai, d.akhir);
+}
+function shuBasisRingkasan(){
+  return SHU_DASAR.map(function(d){
+    const h = shuHitungOf(d);
+    return { id:d.id, label:d.label, singkat:d.singkat, shu:h.shu, jumlah:h.jumlah };
+  });
+}
+function shuPoolSplit(){
+  const asli = shuPoolAsli();
+  const d = shuDasarAktif();
+  const hitung = shuHitungOf(d);
+  const pTab = asli.pTab;
+  if(d.id==='pool') return Object.assign({}, asli, { dasar:d, hitung:hitung });
+  const total = hitung.shu;
+  const bht = Math.round(total * pTab / 100);
+  return { bht, saham:total - bht, gabungan:true, total, pTab, dasar:d, hitung };
 }
 function renderAdminSHU(user){
   const atur = DB.koperasi.aturKeuangan || {};
@@ -8035,6 +8098,8 @@ function renderAdminSHU(user){
   const jns = DB.koperasi.saham.jenis||[];
   const totalMudharabah = DB.tabunganAccounts.reduce((s,a)=>s+a.saldo,0);
   const sp = shuPoolSplit();
+  const dasar = shuDasarAktif();
+  const dLabel = dasar.id==='pool' ? '' : ' ('+dasar.singkat+')';
   const poolBHT = sp.bht;
   const poolSHUSaham = sp.saham;
   const tab = currentSubState.shuTab||'saham';
@@ -8046,8 +8111,8 @@ function renderAdminSHU(user){
   html += '<div style="position:sticky;top:var(--header-h,76px);z-index:6;background:var(--bg);padding:2px 0 4px;margin-bottom:10px;">';
   html += '<div class="page-title" style="margin:0 0 10px;">SHU<span class="sub">Sisa Hasil Usaha</span></div>';
   html += '<div class="stat-grid">';
-  html += '<div class="stat-box"><div class="n">'+rupiah(poolBHT)+'</div><div class="l">Pool Bagi Hasil Tabungan</div></div>';
-  html += '<div class="stat-box"><div class="n">'+rupiah(poolSHUSaham)+'</div><div class="l">Pool SHU Saham</div></div>';
+  html += '<div class="stat-box"><div class="n">'+rupiah(poolBHT)+'</div><div class="l">Pool Bagi Hasil Tabungan'+dLabel+'</div></div>';
+  html += '<div class="stat-box"><div class="n">'+rupiah(poolSHUSaham)+'</div><div class="l">Pool SHU Saham'+dLabel+'</div></div>';
   html += '</div>';
   html += '<div class="toolbar-row" style="margin:8px 0 2px;">';
   html += '<select onchange="currentSubState.shuKelompok=this.value; renderContent()" style="flex:1;min-width:0;border:1.5px solid var(--border);border-radius:12px;padding:9px 12px;font-size:13.5px;background:var(--surface);">';
@@ -8055,8 +8120,23 @@ function renderAdminSHU(user){
   html += '</select>';
   html += '</div>';
   html += '</div>';
+  html += '<div class="card" style="padding:12px 18px;margin:0 0 12px;">';
+  html += '<div class="section-label" style="margin:0 0 8px;">Dasar Perhitungan SHU</div>';
+  html += '<select id="shu-dasar" onchange="currentSubState.shuDasar=this.value; renderContent()" style="width:100%;border:1.5px solid var(--border);border-radius:12px;padding:9px 12px;font-size:13.5px;background:var(--surface);">';
+  SHU_DASAR.forEach(function(d){ html += '<option value="'+d.id+'"'+(dasar.id===d.id?' selected':'')+'>'+escapeHtml(d.label)+'</option>'; });
+  html += '</select>';
+  html += '<div class="hint" style="margin:8px 0;">Pilihan ini hanya mengubah angka dan ekspor di halaman ini. Saldo pool asli tidak diubah.</div>';
+  html += '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12.5px;">';
+  html += '<thead><tr><th style="text-align:left;padding:4px 6px;border-bottom:1px solid var(--border);">Dasar</th><th style="text-align:right;padding:4px 6px;border-bottom:1px solid var(--border);">Angsuran</th><th style="text-align:right;padding:4px 6px;border-bottom:1px solid var(--border);">Total SHU</th></tr></thead><tbody>';
+  shuBasisRingkasan().forEach(function(r){
+    const aktif = r.id===dasar.id;
+    html += '<tr'+(aktif?' style="background:var(--surface);font-weight:600;"':'')+'><td style="padding:4px 6px;">'+escapeHtml(r.singkat+' · '+r.label)+'</td><td style="text-align:right;padding:4px 6px;">'+(r.jumlah==null?'-':r.jumlah)+'</td><td style="text-align:right;padding:4px 6px;">'+rupiah(r.shu)+'</td></tr>';
+  });
+  html += '</tbody></table></div>';
+  html += '<div class="hint" style="margin:8px 0 0;">Dasar Jan/Jul dihitung dari riwayat angsuran tersimpan (termasuk data impor). Perlu konfirmasi admin sebelum dipakai sebagai saldo kas.</div>';
+  html += '</div>';
   if(sp.gabungan){
-    html += '<div class="hint" style="margin:0 0 10px;">Pool SHU gabungan <b>'+rupiah(sp.total)+'</b> dipecah <b>'+sp.pTab+'%</b> untuk Bagi Hasil Tabungan ('+rupiah(sp.bht)+') dan <b>'+(100-sp.pTab)+'%</b> untuk SHU Saham ('+rupiah(sp.saham)+'). Persentase bisa diubah di tab Bagi Hasil Tabungan.</div>';
+    html += '<div class="hint" style="margin:0 0 10px;">Dasar <b>'+escapeHtml(dasar.singkat)+'</b> dengan total SHU <b>'+rupiah(sp.total)+'</b> dipecah <b>'+sp.pTab+'%</b> untuk Bagi Hasil Tabungan ('+rupiah(sp.bht)+') dan <b>'+(100-sp.pTab)+'%</b> untuk SHU Saham ('+rupiah(sp.saham)+'). Persentase bisa diubah di tab Bagi Hasil Tabungan.</div>';
   }
 
   html += '<div style="display:flex;gap:8px;margin:12px 0 2px;flex-wrap:wrap;">';
@@ -8173,7 +8253,7 @@ function simpanBagiHasilPersen(){
 function daftarSHUOf(tab, kelompokId){
   const jns = DB.koperasi.saham.jenis||[];
   const kelNama = kelompokId ? kelompokName(kelompokId) : '';
-  const label = (tab==='saham' ? 'SHU SAHAM' : 'BAGI HASIL TABUNGAN') + (kelNama && kelNama!=='-' ? ' - ' + kelNama.toUpperCase() : '');
+  const label = (tab==='saham' ? 'SHU SAHAM' : 'BAGI HASIL TABUNGAN') + shuLabelDasar() + (kelNama && kelNama!=='-' ? ' - ' + kelNama.toUpperCase() : '');
   const kolomNama = tab==='saham' ? 'Nama Pemilik Saham' : 'Nama';
   let rows = [];
   if(tab==='saham'){
@@ -8234,7 +8314,7 @@ function openExportSHUModal(){
   const opts = (DB.koperasi.kelompok||[]).map(function(k){
     return '<option value="'+k.id+'"'+(dipilih===k.id?' selected':'')+'>'+escapeHtml(k.nama)+'</option>';
   }).join('');
-  openModal('<h3>Unduh PDF '+label+' per Kelompok</h3>'
+  openModal('<h3>Unduh PDF '+label+shuLabelDasar()+' per Kelompok</h3>'
     + '<div class="form-row"><label>Kelompok</label>'
     + '<select id="shu-pdf-kelompok" style="width:100%;border:1.5px solid var(--border);border-radius:12px;padding:9px 12px;font-size:13.5px;background:var(--surface);">'
     + '<option value="">Semua kelompok (1 file PDF per kelompok)</option>'+opts+'</select>'
@@ -8262,7 +8342,7 @@ function exportSHUPDFPerKelompok(tab, kelompokId){
       try{
         const rows = shuGroupRows(tab, k);
         if(!rows.length) return;
-        const judul = 'Daftar '+(tab==='saham'?'SHU SAHAM':'BAGI HASIL TABUNGAN')+' - '+k.nama.toUpperCase();
+        const judul = 'Daftar '+(tab==='saham'?'SHU SAHAM':'BAGI HASIL TABUNGAN')+shuLabelDasar()+' - '+k.nama.toUpperCase();
         const doc = new jsPDF({ orientation:'portrait', format:'a4' });
         pdfKop(doc, orgName, judul);
         doc.setFontSize(8.5); doc.setTextColor(120);
@@ -8295,7 +8375,7 @@ function exportSHUPDFGabungan(kelompokId){
   const { jsPDF } = window.jspdf;
   const orgName = (DB.koperasi&&DB.koperasi.nama)||'Koperasi';
   const tgl = new Date().toLocaleString('id-ID',{day:'2-digit',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
-  const dasar = tab==='saham' ? 'SHU SAHAM' : 'BAGI HASIL TABUNGAN';
+  const dasar = (tab==='saham' ? 'SHU SAHAM' : 'BAGI HASIL TABUNGAN') + shuLabelDasar();
   const kelNama = kel ? kelompokName(kel) : '';
   const judul = 'Daftar '+dasar+(kel && kelNama!=='-' ? ' - '+kelNama.toUpperCase() : ' - Semua Kelompok');
   const doc = new jsPDF({ orientation:'portrait', format:'a4' });
@@ -8345,7 +8425,7 @@ function exportSHUExcel(){
   const kel = currentSubState.shuKelompok||'';
   const groups = shuExportGroups(tab, kel);
   if(!groups.length){ toast('Belum ada data kelompok'); return; }
-  const dasar = tab==='saham' ? 'SHU SAHAM' : 'BAGI HASIL TABUNGAN';
+  const dasar = (tab==='saham' ? 'SHU SAHAM' : 'BAGI HASIL TABUNGAN') + shuLabelDasar();
   const kelNama = kel ? kelompokName(kel) : '';
   const cakupan = kel && kelNama!=='-' ? kelNama.toUpperCase() : 'SEMUA KELOMPOK';
   const kolomNama = tab==='saham' ? 'Nama Pemilik Saham' : 'Nama';
