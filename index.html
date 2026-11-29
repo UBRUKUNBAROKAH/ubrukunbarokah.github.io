@@ -8038,6 +8038,9 @@ function renderAdminSHU(user){
   const poolBHT = sp.bht;
   const poolSHUSaham = sp.saham;
   const tab = currentSubState.shuTab||'saham';
+  const kelFilter = currentSubState.shuKelompok||'';
+  const kelList = (DB.koperasi.kelompok||[]).slice().sort((a,b)=>String(a.nama||'').localeCompare(String(b.nama||'')));
+  const kelOptions = kelList.map(function(k){ return '<option value="'+k.id+'"'+(kelFilter===k.id?' selected':'')+'>'+escapeHtml(k.nama)+'</option>'; }).join('');
 
   let html = '';
   html += '<div style="position:sticky;top:var(--header-h,76px);z-index:6;background:var(--bg);padding:2px 0 4px;margin-bottom:10px;">';
@@ -8045,6 +8048,11 @@ function renderAdminSHU(user){
   html += '<div class="stat-grid">';
   html += '<div class="stat-box"><div class="n">'+rupiah(poolBHT)+'</div><div class="l">Pool Bagi Hasil Tabungan</div></div>';
   html += '<div class="stat-box"><div class="n">'+rupiah(poolSHUSaham)+'</div><div class="l">Pool SHU Saham</div></div>';
+  html += '</div>';
+  html += '<div class="toolbar-row" style="margin:8px 0 2px;">';
+  html += '<select onchange="currentSubState.shuKelompok=this.value; renderContent()" style="flex:1;min-width:0;border:1.5px solid var(--border);border-radius:12px;padding:9px 12px;font-size:13.5px;background:var(--surface);">';
+  html += '<option value="">Semua kelompok</option>'+kelOptions;
+  html += '</select>';
   html += '</div>';
   html += '</div>';
   if(sp.gabungan){
@@ -8074,10 +8082,13 @@ function renderAdminSHU(user){
     var totalPersen = jns.reduce(function(s,j){ return s+(j.shuPersen||0); },0);
     var owners = hitungShuSahamOwners(poolSHUSaham, jns, ks);
     var ownerList = Object.keys(owners);
+    if(kelFilter) ownerList = ownerList.filter(function(n){ return ownerKelompokId(n)===kelFilter; });
+    var totalOwner = ownerList.reduce(function(s,n){ return s+(owners[n]||0); },0);
     html += '<div class="section-label" style="margin-top:14px;">Penerima SHU Saham</div>';
+    html += '<div class="hint" style="margin:0 0 8px;">'+ownerList.length+' penerima &middot; total '+rupiah(Math.round(totalOwner))+(kelFilter?' &middot; '+escapeHtml(kelompokName(kelFilter)):'')+'</div>';
     if(totalPersen<100) html += '<div class="hint" style="margin:0 0 8px;">Total alokasi jenis saham baru '+totalPersen+'%, sisanya ('+(100-totalPersen)+'%) belum dibagikan.</div>';
     if(!ownerList.length){
-      html += '<div class="card" style="padding:10px;text-align:center;"><div class="hint">Tidak ada pemilik saham</div></div>';
+      html += '<div class="card" style="padding:10px;text-align:center;"><div class="hint">Tidak ada pemilik saham'+(kelFilter?' di kelompok ini':'')+'</div></div>';
     } else {
       var ownerGroups = groupByKelompokId(ownerList, function(n){ return ownerKelompokId(n); });
       ownerGroups.forEach(function(g){
@@ -8101,9 +8112,12 @@ function renderAdminSHU(user){
     function totalSaldoUser(u){ return DB.tabunganAccounts.filter(function(a){ return a.userId===u.id; }).reduce(function(s,a){ return s+a.saldo; },0); }
     var m = nasabah.filter(function(u){ return totalSaldoUser(u)>0; });
     if(m.length===0) m = nasabah.filter(function(u){ return DB.tabunganAccounts.some(function(a){ return a.userId===u.id; }); });
+    if(kelFilter) m = m.filter(function(u){ return u.kelompokId===kelFilter; });
+    var totalBHT = m.reduce(function(s,u){ return s + (totalMudharabah>0 ? totalSaldoUser(u)/totalMudharabah*poolBHT : 0); },0);
     html += '<div class="section-label" style="margin-top:14px;">Penerima Bagi Hasil Tabungan</div>';
+    html += '<div class="hint" style="margin:0 0 8px;">'+m.length+' penerima &middot; total '+rupiah(Math.round(totalBHT))+(kelFilter?' &middot; '+escapeHtml(kelompokName(kelFilter)):'')+'</div>';
     if(!m.length){
-      html += '<div class="card" style="padding:10px;text-align:center;"><div class="hint">Belum ada saldo tabungan</div></div>';
+      html += '<div class="card" style="padding:10px;text-align:center;"><div class="hint">Belum ada saldo tabungan'+(kelFilter?' di kelompok ini':'')+'</div></div>';
     } else {
       var bhtGroups = groupByKelompokId(m, function(u){ return u.kelompokId; });
       bhtGroups.forEach(function(g){
@@ -8159,14 +8173,18 @@ function dataDaftarSHU(){
   const atur = DB.koperasi.aturKeuangan || {};
   const dana = atur.dana || {};
   const jns = DB.koperasi.saham.jenis||[];
-  const label = tab==='saham' ? 'SHU SAHAM' : 'BAGI HASIL TABUNGAN';
+  const kelFilter = currentSubState.shuKelompok||'';
+  const kelNama = kelFilter ? kelompokName(kelFilter) : '';
+  const label = (tab==='saham' ? 'SHU SAHAM' : 'BAGI HASIL TABUNGAN') + (kelNama && kelNama!=='-' ? ' - ' + kelNama.toUpperCase() : '');
   const kolomNama = tab==='saham' ? 'Nama Pemilik Saham' : 'Nama';
   let rows = [];
   if(tab==='saham'){
     const ks = DB.kepemilikanSaham||[];
     const poolSHUSaham = shuPoolSplit().saham;
     const owners = hitungShuSahamOwners(poolSHUSaham, jns, ks);
-    rows = Object.keys(owners).map(n=>[n, Math.round(owners[n]||0)]);
+    rows = Object.keys(owners)
+      .filter(function(n){ return !kelFilter || ownerKelompokId(n)===kelFilter; })
+      .map(n=>[n, Math.round(owners[n]||0)]);
   } else {
     const nasabah = DB.users.filter(u=>u.role==='nasabah');
     const totalMudharabah = DB.tabunganAccounts.reduce((s,a)=>s+a.saldo,0);
@@ -8174,6 +8192,7 @@ function dataDaftarSHU(){
     function ctkSaldoUser(u){ return DB.tabunganAccounts.filter(function(a){ return a.userId===u.id; }).reduce(function(s,a){ return s+a.saldo; },0); }
     var m = nasabah.filter(function(u){ return ctkSaldoUser(u)>0; });
     if(m.length===0) m = nasabah.filter(function(u){ return DB.tabunganAccounts.some(function(a){ return a.userId===u.id; }); });
+    if(kelFilter) m = m.filter(function(u){ return u.kelompokId===kelFilter; });
     rows = m.map(function(u){
       var saldo = ctkSaldoUser(u);
       var porsi = totalMudharabah>0 ? saldo/totalMudharabah*100 : 0;
