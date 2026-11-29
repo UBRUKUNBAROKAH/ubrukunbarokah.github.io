@@ -8059,10 +8059,12 @@ function renderAdminSHU(user){
     html += '<div class="hint" style="margin:0 0 10px;">Pool SHU gabungan <b>'+rupiah(sp.total)+'</b> dipecah <b>'+sp.pTab+'%</b> untuk Bagi Hasil Tabungan ('+rupiah(sp.bht)+') dan <b>'+(100-sp.pTab)+'%</b> untuk SHU Saham ('+rupiah(sp.saham)+'). Persentase bisa diubah di tab Bagi Hasil Tabungan.</div>';
   }
 
-  html += '<div style="display:flex;gap:8px;margin:12px 0 2px;">';
-  html += '<button class="btn btn-outline btn-sm" style="flex:1;" onclick="unduhPdfSHU()">'+(ICONS.pdf||'📄')+' Unduh PDF</button>';
-  html += '<button class="btn btn-outline btn-sm" style="flex:1;" onclick="unduhExcelSHU()">'+(ICONS.download||'📊')+' Unduh Excel</button>';
+  html += '<div style="display:flex;gap:8px;margin:12px 0 2px;flex-wrap:wrap;">';
+  html += '<button class="btn btn-outline btn-sm" style="flex:1;min-width:110px;" onclick="openExportSHUModal()">'+(ICONS.pdf||'📄')+' PDF per Kelompok</button>';
+  html += '<button class="btn btn-outline btn-sm" style="flex:1;min-width:110px;" onclick="exportSHUPDFGabungan()">'+(ICONS.pdf||'📄')+' PDF Gabungan</button>';
+  html += '<button class="btn btn-outline btn-sm" style="flex:1;min-width:110px;" onclick="exportSHUExcel()">'+(ICONS.download||'📊')+' Unduh Excel</button>';
   html += '</div>';
+  html += '<div class="hint" style="margin:0 0 8px;">PDF per kelompok = satu file untuk tiap kelompok. PDF Gabungan = satu PDF berisi semua kelompok (untuk admin). Excel = satu file, berisi sheet ADMIN + sheet per kelompok.</div>';
 
   html += '<div class="tab-bar" style="display:flex;gap:4px;margin:14px 0 10px;border-bottom:1px solid var(--border);padding-bottom:4px;">';
   html += '<button class="btn '+(tab==='saham'?'btn-primary':'btn-outline')+' btn-sm" onclick="pilihTabSHU(\'saham\')">SHU Saham</button>';
@@ -8166,69 +8168,205 @@ function simpanBagiHasilPersen(){
   bigSuccess('Persentase bagi hasil disimpan');
   renderContent();
 }
-// Susun daftar penerima SHU (baik SHU Saham maupun Bagi Hasil Tabungan) menjadi
-// baris-baris [nama, jumlah] untuk dipakai bersama oleh unduh PDF & Excel.
-function dataDaftarSHU(){
-  const tab = currentSubState.shuTab||'saham';
-  const atur = DB.koperasi.aturKeuangan || {};
-  const dana = atur.dana || {};
+// Susun daftar penerima SHU (SHU Saham / Bagi Hasil Tabungan) untuk satu kelompok.
+// kelompokId kosong = semua kelompok. Baris: [nama, jumlah, namaKelompok].
+function daftarSHUOf(tab, kelompokId){
   const jns = DB.koperasi.saham.jenis||[];
-  const kelFilter = currentSubState.shuKelompok||'';
-  const kelNama = kelFilter ? kelompokName(kelFilter) : '';
+  const kelNama = kelompokId ? kelompokName(kelompokId) : '';
   const label = (tab==='saham' ? 'SHU SAHAM' : 'BAGI HASIL TABUNGAN') + (kelNama && kelNama!=='-' ? ' - ' + kelNama.toUpperCase() : '');
   const kolomNama = tab==='saham' ? 'Nama Pemilik Saham' : 'Nama';
   let rows = [];
   if(tab==='saham'){
     const ks = DB.kepemilikanSaham||[];
-    const poolSHUSaham = shuPoolSplit().saham;
-    const owners = hitungShuSahamOwners(poolSHUSaham, jns, ks);
+    const owners = hitungShuSahamOwners(shuPoolSplit().saham, jns, ks);
     rows = Object.keys(owners)
-      .filter(function(n){ return !kelFilter || ownerKelompokId(n)===kelFilter; })
-      .map(n=>[n, Math.round(owners[n]||0)]);
+      .filter(function(n){ return !kelompokId || ownerKelompokId(n)===kelompokId; })
+      .map(function(n){ return [n, Math.round(owners[n]||0), kelompokName(ownerKelompokId(n))]; });
   } else {
     const nasabah = DB.users.filter(u=>u.role==='nasabah');
     const totalMudharabah = DB.tabunganAccounts.reduce((s,a)=>s+a.saldo,0);
     const poolBHT = shuPoolSplit().bht;
-    function ctkSaldoUser(u){ return DB.tabunganAccounts.filter(function(a){ return a.userId===u.id; }).reduce(function(s,a){ return s+a.saldo; },0); }
-    var m = nasabah.filter(function(u){ return ctkSaldoUser(u)>0; });
+    function saldoUser(u){ return DB.tabunganAccounts.filter(function(a){ return a.userId===u.id; }).reduce(function(s,a){ return s+a.saldo; },0); }
+    let m = nasabah.filter(function(u){ return saldoUser(u)>0; });
     if(m.length===0) m = nasabah.filter(function(u){ return DB.tabunganAccounts.some(function(a){ return a.userId===u.id; }); });
-    if(kelFilter) m = m.filter(function(u){ return u.kelompokId===kelFilter; });
+    if(kelompokId) m = m.filter(function(u){ return u.kelompokId===kelompokId; });
     rows = m.map(function(u){
-      var saldo = ctkSaldoUser(u);
-      var porsi = totalMudharabah>0 ? saldo/totalMudharabah*100 : 0;
-      var shu = poolBHT * porsi/100;
-      return [u.nama, Math.round(shu)];
+      const porsi = totalMudharabah>0 ? saldoUser(u)/totalMudharabah*100 : 0;
+      return [u.nama, Math.round(poolBHT * porsi/100), kelompokName(u.kelompokId)];
     });
   }
+  rows.sort(function(a,b){ return String(a[2]||'').localeCompare(String(b[2]||'')) || String(a[0]||'').localeCompare(String(b[0]||'')); });
   return { label, kolomNama, rows };
 }
-function unduhPdfSHU(){
-  const { label, kolomNama, rows } = dataDaftarSHU();
-  if(!rows.length){ toast('Tidak ada data untuk diunduh'); return; }
-  const { jsPDF } = window.jspdf;
-  const tgl = new Date().toLocaleDateString('id-ID',{year:'numeric',month:'long',day:'numeric'});
-  const doc = new jsPDF({ orientation:'portrait', format:'a4' });
-  pdfKop(doc, DB.koperasi.nama||'Koperasi', label);
-  doc.setFontSize(8.5);
-  doc.setTextColor(120);
-  doc.text('Diunduh: ' + tgl, 14, 26);
-  doc.setTextColor(0);
-  doc.autoTable({
-    head: [['No', kolomNama, 'SHU']],
-    body: rows.map((r,i)=>[i+1, r[0], rupiah(r[1])]),
-    startY: 31,
-    styles:{ fontSize:9, cellPadding:3 },
-    headStyles:{ fillColor:[11,61,46], textColor:255 },
-    columnStyles:{ 0:{ halign:'center', cellWidth:12 }, 2:{ halign:'right' } }
-  });
-  doc.save(sanitizeFileName('Daftar ' + label) + '.pdf');
-  toast('File PDF berhasil diunduh');
+// Dipakai render/pemeriksaan lama: baris dua kolom [nama, jumlah].
+function dataDaftarSHU(){
+  const r = daftarSHUOf(currentSubState.shuTab||'saham', currentSubState.shuKelompok||'');
+  r.rows = r.rows.map(function(x){ return [x[0], x[1]]; });
+  return r;
 }
-function unduhExcelSHU(){
-  const { label, kolomNama, rows } = dataDaftarSHU();
-  if(!rows.length){ toast('Tidak ada data untuk diunduh'); return; }
-  const body = rows.map((r,i)=>[i+1, r[0], r[1]]);
-  xlsxDok({ file:'Daftar '+label, sheets:[{ name:label.slice(0,31), judul:'Daftar '+label, headers:['No', kolomNama, 'SHU'], rows:body }] });
+// Kelompok yang benar-benar punya penerima. Grup "Tanpa Kelompok" ikut disertakan
+// supaya tidak ada penerima yang hilang dari hasil ekspor "semua kelompok".
+function shuExportGroups(tab, kelompokId){
+  const semua = daftarSHUOf(tab, '');
+  const byNama = {};
+  (DB.koperasi.kelompok||[]).forEach(function(k){ byNama[k.nama] = k; });
+  const map = {};
+  semua.rows.forEach(function(r){
+    const k = byNama[r[2]];
+    const id = k ? k.id : '__tanpa__';
+    if(!map[id]) map[id] = { id:id, nama:k ? k.nama : 'Tanpa Kelompok' };
+  });
+  const daftar = Object.keys(map).map(function(id){ return map[id]; })
+    .sort(function(a,b){ return String(a.nama).localeCompare(String(b.nama)); });
+  return kelompokId ? daftar.filter(function(k){ return k.id===kelompokId; }) : daftar;
+}
+function shuGroupRows(tab, k){
+  const d = daftarSHUOf(tab, k.id==='__tanpa__' ? '' : k.id);
+  return d.rows.filter(function(r){
+    if(k.id==='__tanpa__') return !r[2] || r[2]==='-' || r[2]==='Tanpa Kelompok';
+    return r[2]===k.nama;
+  });
+}
+function openExportSHUModal(){
+  const tab = currentSubState.shuTab||'saham';
+  const label = tab==='saham' ? 'SHU Saham' : 'Bagi Hasil Tabungan';
+  const dipilih = currentSubState.shuKelompok||'';
+  const opts = (DB.koperasi.kelompok||[]).map(function(k){
+    return '<option value="'+k.id+'"'+(dipilih===k.id?' selected':'')+'>'+escapeHtml(k.nama)+'</option>';
+  }).join('');
+  openModal('<h3>Unduh PDF '+label+' per Kelompok</h3>'
+    + '<div class="form-row"><label>Kelompok</label>'
+    + '<select id="shu-pdf-kelompok" style="width:100%;border:1.5px solid var(--border);border-radius:12px;padding:9px 12px;font-size:13.5px;background:var(--surface);">'
+    + '<option value="">Semua kelompok (1 file PDF per kelompok)</option>'+opts+'</select>'
+    + '<span class="hint">Pilih satu kelompok untuk mengunduh satu file saja. Untuk satu PDF berisi semua kelompok, pakai tombol <b>PDF Gabungan</b>.</span></div>'
+    + '<div class="modal-actions" style="flex-wrap:wrap;">'
+    + '<button class="btn btn-outline" onclick="closeModal()">Batal</button>'
+    + '<button class="btn btn-primary" onclick="prosesPdfPerKelompokSHU()">'+(ICONS.pdf||'📄')+' Unduh PDF</button>'
+    + '</div>');
+}
+function prosesPdfPerKelompokSHU(){
+  const sel = document.getElementById('shu-pdf-kelompok');
+  const kel = sel ? sel.value : '';
+  closeModal();
+  exportSHUPDFPerKelompok(currentSubState.shuTab||'saham', kel);
+}
+// Satu file PDF untuk setiap kelompok (diunduh berurutan agar tidak diblokir browser).
+function exportSHUPDFPerKelompok(tab, kelompokId){
+  const groups = shuExportGroups(tab, kelompokId);
+  if(!groups.length){ toast('Belum ada data kelompok'); return; }
+  const { jsPDF } = window.jspdf;
+  const orgName = (DB.koperasi&&DB.koperasi.nama)||'Koperasi';
+  const tgl = new Date().toLocaleString('id-ID',{day:'2-digit',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  groups.forEach(function(k, idx){
+    setTimeout(function(){
+      try{
+        const rows = shuGroupRows(tab, k);
+        if(!rows.length) return;
+        const judul = 'Daftar '+(tab==='saham'?'SHU SAHAM':'BAGI HASIL TABUNGAN')+' - '+k.nama.toUpperCase();
+        const doc = new jsPDF({ orientation:'portrait', format:'a4' });
+        pdfKop(doc, orgName, judul);
+        doc.setFontSize(8.5); doc.setTextColor(120);
+        doc.text('Kelompok: '+k.nama+' | Diunduh: '+tgl, 14, 26);
+        doc.setTextColor(0);
+        doc.autoTable({
+          head: [['No', tab==='saham'?'Nama Pemilik Saham':'Nama', 'SHU']],
+          body: rows.map(function(r,i){ return [i+1, r[0], rupiah(r[1])]; }),
+          startY: 31,
+          styles:{ fontSize:8.5, cellPadding:3 },
+          headStyles:{ fillColor:[11,61,46], textColor:255 },
+          alternateRowStyles:{ fillColor:[244,248,244] },
+          columnStyles:{ 0:{ halign:'center', cellWidth:12 }, 2:{ halign:'right' } }
+        });
+        const total = rows.reduce(function(s,r){ return s+r[1]; },0);
+        pdfTotalRow(doc, ['Total', rows.length+' penerima', rupiah(total)], { 1:'center', 2:'right' });
+        doc.save(sanitizeFileName(judul)+'.pdf');
+        if(idx===groups.length-1) toast(groups.length>1 ? 'Semua file PDF per kelompok berhasil diunduh' : 'File PDF berhasil diunduh');
+      }catch(e){ console.error(e); toast('Gagal membuat PDF kelompok '+k.nama); }
+    }, idx*400);
+  });
+}
+// Satu PDF untuk admin: semua kelompok jadi satu file, tiap kelompok dapat
+// bagian/judul sendiri dan subtotal, lalu ditutup dengan grand total.
+function exportSHUPDFGabungan(kelompokId){
+  const tab = currentSubState.shuTab||'saham';
+  const kel = kelompokId || currentSubState.shuKelompok || '';
+  const groups = shuExportGroups(tab, kel);
+  if(!groups.length){ toast('Belum ada data kelompok'); return; }
+  const { jsPDF } = window.jspdf;
+  const orgName = (DB.koperasi&&DB.koperasi.nama)||'Koperasi';
+  const tgl = new Date().toLocaleString('id-ID',{day:'2-digit',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  const dasar = tab==='saham' ? 'SHU SAHAM' : 'BAGI HASIL TABUNGAN';
+  const kelNama = kel ? kelompokName(kel) : '';
+  const judul = 'Daftar '+dasar+(kel && kelNama!=='-' ? ' - '+kelNama.toUpperCase() : ' - Semua Kelompok');
+  const doc = new jsPDF({ orientation:'portrait', format:'a4' });
+  const docTgl = tgl;
+  pdfKop(doc, orgName, judul);
+  doc.setFontSize(8.5); doc.setTextColor(120);
+  doc.text('Diunduh: '+docTgl, 14, 26);
+  doc.setTextColor(0);
+  let pertama = true, grandTotal = 0, grandPenerima = 0;
+  groups.forEach(function(k){
+    const rows = shuGroupRows(tab, k);
+    if(!rows.length) return;
+    if(!pertama) doc.addPage();
+    pertama = false;
+    const total = rows.reduce(function(s,r){ return s+r[1]; },0);
+    grandTotal += total; grandPenerima += rows.length;
+    let y = 33;
+    doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(11,61,46);
+    doc.text('KELOMPOK: '+k.nama.toUpperCase(), 14, y);
+    doc.setTextColor(0); doc.setFont('helvetica','normal');
+    doc.autoTable({
+      head: [['No', tab==='saham'?'Nama Pemilik Saham':'Nama', 'Kelompok', 'SHU']],
+      body: rows.map(function(r,i){ return [i+1, r[0], r[2], rupiah(r[1])]; }),
+      startY: y+2,
+      styles:{ fontSize:7.8, cellPadding:2.6 },
+      headStyles:{ fillColor:[11,61,46], textColor:255 },
+      alternateRowStyles:{ fillColor:[244,248,244] },
+      columnStyles:{ 0:{ halign:'center', cellWidth:10 }, 3:{ halign:'right' } }
+    });
+    pdfTotalRow(doc, ['Subtotal', rows.length+' penerima', '', rupiah(total)], { 1:'center', 3:'right' });
+  });
+  doc.addPage();
+  doc.setFont('helvetica','bold'); doc.setFontSize(14); doc.setTextColor(11,61,46);
+  doc.text('TOTAL KESELURUHAN', 14, 28);
+  doc.setTextColor(0); doc.setFontSize(11);
+  doc.text('Jumlah kelompok : '+groups.length, 14, 40);
+  doc.text('Jumlah penerima : '+grandPenerima, 14, 48);
+  doc.text('Total SHU       : '+rupiah(grandTotal), 14, 56);
+  doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(120);
+  doc.text('Dicetak: '+docTgl, 14, 66);
+  doc.save(sanitizeFileName(judul+' (Admin)')+'.pdf');
+  toast('PDF '+(kel && kelNama!=='-' ? kelNama : 'semua kelompok')+' berhasil diunduh');
+}
+// Satu file Excel: sheet ADMIN (semua penerima) + satu sheet per kelompok.
+function exportSHUExcel(){
+  const tab = currentSubState.shuTab||'saham';
+  const kel = currentSubState.shuKelompok||'';
+  const groups = shuExportGroups(tab, kel);
+  if(!groups.length){ toast('Belum ada data kelompok'); return; }
+  const dasar = tab==='saham' ? 'SHU SAHAM' : 'BAGI HASIL TABUNGAN';
+  const kelNama = kel ? kelompokName(kel) : '';
+  const cakupan = kel && kelNama!=='-' ? kelNama.toUpperCase() : 'SEMUA KELOMPOK';
+  const kolomNama = tab==='saham' ? 'Nama Pemilik Saham' : 'Nama';
+  const semua = daftarSHUOf(tab, kel);
+  const sheets = [{
+    name: 'ADMIN - Semua',
+    judul: 'Daftar '+dasar+' ('+cakupan+')',
+    headers: ['No', kolomNama, 'Kelompok', 'SHU'],
+    rows: semua.rows.map(function(r,i){ return [i+1, r[0], r[2], r[1]]; })
+  }];
+  groups.forEach(function(k){
+    const rows = shuGroupRows(tab, k);
+    if(!rows.length) return;
+    sheets.push({
+      name: sanitizeFileName(k.nama).slice(0,28) || 'Kelompok',
+      judul: 'Daftar '+dasar+' - Kelompok '+k.nama,
+      headers: ['No', kolomNama, 'SHU'],
+      rows: rows.map(function(r,i){ return [i+1, r[0], r[1]]; })
+    });
+  });
+  xlsxDok({ file: 'Daftar '+dasar+' per Kelompok - '+cakupan, sheets: sheets });
 }
 
 /* =========================================================
