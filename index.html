@@ -8128,14 +8128,13 @@ function renderAdminSHU(user){
   html += '</select>';
   html += '<div class="hint" style="margin:8px 0;">Pilihan ini hanya mengubah angka dan ekspor di halaman ini. Saldo pool asli tidak diubah.</div>';
   html += '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12.5px;">';
-  html += '<thead><tr><th style="text-align:left;padding:4px 6px;border-bottom:1px solid var(--border);">Dasar</th><th style="text-align:right;padding:4px 6px;border-bottom:1px solid var(--border);">Jumlah</th><th style="text-align:right;padding:4px 6px;border-bottom:1px solid var(--border);">Total SHU</th></tr></thead><tbody>';
+  html += '<thead><tr><th style="text-align:left;padding:4px 6px;border-bottom:1px solid var(--border);">Dasar</th><th style="text-align:right;padding:4px 6px;border-bottom:1px solid var(--border);">Transaksi tercatat</th><th style="text-align:right;padding:4px 6px;border-bottom:1px solid var(--border);">Total SHU</th></tr></thead><tbody>';
   shuBasisRingkasan().forEach(function(r){
     const aktif = r.id===dasar.id;
-    const jumlahTxt = r.jumlah==null ? '-' : r.jumlah+(r.satuan==='log'?' log':'');
-    html += '<tr'+(aktif?' style="background:var(--surface);font-weight:600;"':'')+'><td style="padding:4px 6px;">'+escapeHtml(r.singkat+' · '+r.label)+'</td><td style="text-align:right;padding:4px 6px;">'+jumlahTxt+'</td><td style="text-align:right;padding:4px 6px;">'+rupiah(r.shu)+'</td></tr>';
+    html += '<tr'+(aktif?' style="background:var(--surface);font-weight:600;"':'')+'><td style="padding:4px 6px;">'+escapeHtml(r.singkat+' · '+r.label)+'</td><td style="text-align:right;padding:4px 6px;">'+(r.jumlah==null?'-':r.jumlah)+'</td><td style="text-align:right;padding:4px 6px;">'+rupiah(r.shu)+'</td></tr>';
   });
   html += '</tbody></table></div>';
-  html += '<div class="hint" style="margin:8px 0 0;">Dasar Jan/Jul dihitung dari riwayat angsuran tersimpan (termasuk data impor). Perlu konfirmasi admin sebelum dipakai sebagai saldo kas.</div>';
+  html += '<div class="hint" style="margin:8px 0 0;">Baris pool memakai transaksi yang dicatat di aplikasi; baris Jan/Jul/Semua memakai riwayat angsuran tersimpan (termasuk data impor). Perlu konfirmasi admin sebelum dipakai sebagai saldo kas.</div>';
   html += '</div>';
   if(sp.gabungan){
     html += '<div class="hint" style="margin:0 0 10px;">Dasar <b>'+escapeHtml(dasar.singkat)+'</b> dengan total SHU <b>'+rupiah(sp.total)+'</b> dipecah <b>'+sp.pTab+'%</b> untuk Bagi Hasil Tabungan ('+rupiah(sp.bht)+') dan <b>'+(100-sp.pTab)+'%</b> untuk SHU Saham ('+rupiah(sp.saham)+'). Persentase bisa diubah di tab Bagi Hasil Tabungan.</div>';
