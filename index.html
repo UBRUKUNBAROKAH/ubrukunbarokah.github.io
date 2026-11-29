@@ -6700,8 +6700,7 @@ function computeLapRingkasData(){
   base.byYear = Object.keys(byYear).sort().map(k=>byYear[k]);
   // Pecah pool "Bagi Hasil" (shu) jadi SHU Saham + Bagi Hasil Tabungan menurut
   // persentase aturan keuangan (bagiHasilTabunganPersen / default 100).
-  const atur = DB.koperasi.aturKeuangan || {};
-  const bhTabPersen = Math.max(0, Math.min(100, atur.bagiHasilTabunganPersen!=null?atur.bagiHasilTabunganPersen:(atur.bagiHasilPersen!=null?atur.bagiHasilPersen:100)));
+  const bhTabPersen = shuPoolSplit().pTab;
   const bhSahamPersen = 100 - bhTabPersen;
   const splitPool = (val)=>({ bagiHasilTabungan: Math.round((val||0)*bhTabPersen/100), shuSaham: Math.round((val||0)*bhSahamPersen/100) });
   base.byYear.forEach(yd=>{
@@ -8008,6 +8007,26 @@ function deleteSahamJenis(id){
 /* =========================================================
    ADMIN: SHU
 ========================================================= */
+// Pool SHU bisa tersimpan dalam dua skema:
+//   1) skema baru : dana.bagi_hasil_tabungan + dana.shu_saham (dua pool terpisah)
+//   2) skema lama : satu pool "shu" (mis. 30% margin) yang dipecah saat ditampilkan
+// Tanpa penanganan dua skema ini, halaman SHU membaca dana.shu_saham /
+// dana.bagi_hasil_tabungan yang tidak ada (0) sehingga semua pembagian tampil Rp0,
+// padahal uangnya tersimpan di dana.shu.
+function shuPoolSplit(){
+  const atur = DB.koperasi.aturKeuangan || {};
+  const dana = atur.dana || {};
+  const pools = atur.pools || [];
+  const punyaPoolBaru = pools.some(p=>p.id==='bagi_hasil_tabungan' || p.id==='shu_saham');
+  const pRaw = atur.bagiHasilTabunganPersen!=null ? atur.bagiHasilTabunganPersen : atur.bagiHasilPersen;
+  const pTab = Math.max(0, Math.min(100, pRaw!=null ? Number(pRaw)||0 : 50));
+  if(punyaPoolBaru){
+    return { bht: dana.bagi_hasil_tabungan||0, saham: dana.shu_saham||0, gabungan:false, pTab };
+  }
+  const total = dana.shu||0;
+  const bht = Math.round(total * pTab / 100);
+  return { bht, saham: total - bht, gabungan:true, total, pTab };
+}
 function renderAdminSHU(user){
   const atur = DB.koperasi.aturKeuangan || {};
   const dana = atur.dana || {};
@@ -8015,8 +8034,9 @@ function renderAdminSHU(user){
   const nasabah = DB.users.filter(u=>u.role==='nasabah');
   const jns = DB.koperasi.saham.jenis||[];
   const totalMudharabah = DB.tabunganAccounts.reduce((s,a)=>s+a.saldo,0);
-  const poolBHT = dana.bagi_hasil_tabungan||0;
-  const poolSHUSaham = dana.shu_saham||0;
+  const sp = shuPoolSplit();
+  const poolBHT = sp.bht;
+  const poolSHUSaham = sp.saham;
   const tab = currentSubState.shuTab||'saham';
 
   let html = '';
@@ -8027,6 +8047,9 @@ function renderAdminSHU(user){
   html += '<div class="stat-box"><div class="n">'+rupiah(poolSHUSaham)+'</div><div class="l">Pool SHU Saham</div></div>';
   html += '</div>';
   html += '</div>';
+  if(sp.gabungan){
+    html += '<div class="hint" style="margin:0 0 10px;">Pool SHU gabungan <b>'+rupiah(sp.total)+'</b> dipecah <b>'+sp.pTab+'%</b> untuk Bagi Hasil Tabungan ('+rupiah(sp.bht)+') dan <b>'+(100-sp.pTab)+'%</b> untuk SHU Saham ('+rupiah(sp.saham)+'). Persentase bisa diubah di tab Bagi Hasil Tabungan.</div>';
+  }
 
   html += '<div class="tab-bar" style="display:flex;gap:4px;margin:14px 0 10px;border-bottom:1px solid var(--border);padding-bottom:4px;">';
   html += '<button class="btn '+(tab==='saham'?'btn-primary':'btn-outline')+' btn-sm" onclick="pilihTabSHU(\'saham\')">SHU Saham</button>';
@@ -8066,7 +8089,7 @@ function renderAdminSHU(user){
   } else {
     html += '<div class="card" style="padding:12px 18px;margin-bottom:12px;">';
     html += '<div class="section-label" style="margin:0 0 8px;">Alokasi Bagi Hasil Tabungan</div>';
-    html += '<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;"><span style="font-size:13px;">Alokasi Bagi Hasil</span><input type="number" id="bh-persen" value="'+(atur.bagiHasilPersen||100)+'" min="0" max="100" step="1" style="width:60px;padding:4px 6px;border-radius:6px;border:1px solid var(--border);text-align:center;font-size:14px;"><span>%</span></div>';
+    html += '<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;"><span style="font-size:13px;">Porsi Bagi Hasil Tabungan (dari pool SHU)</span><input type="number" id="bh-persen" value="'+(sp.pTab)+'" min="0" max="100" step="1" style="width:60px;padding:4px 6px;border-radius:6px;border:1px solid var(--border);text-align:center;font-size:14px;"><span>%</span></div>';
     html += '<button class="btn btn-primary btn-sm" onclick="simpanBagiHasilPersen()">Simpan %</button>';
     html += '</div>';
 
@@ -8119,9 +8142,12 @@ function simpanShuPersenSHU(){
 function simpanBagiHasilPersen(){
   var v = Math.max(0, parseIdr(document.getElementById('bh-persen').value)||0);
   if(!DB.koperasi.aturKeuangan) DB.koperasi.aturKeuangan = {};
-  DB.koperasi.aturKeuangan.bagiHasilPersen = Math.min(100, v);
+  v = Math.min(100, v);
+  // Simpan di dua key: yang baru (dipakai laporan) + yang lama (kompatibilitas).
+  DB.koperasi.aturKeuangan.bagiHasilTabunganPersen = v;
+  DB.koperasi.aturKeuangan.bagiHasilPersen = v;
   persist();
-  addLog('Atur % bagi hasil', 'Memperbarui persentase bagi hasil tabungan');
+  addLog('Atur % bagi hasil', 'Porsi bagi hasil tabungan ' + v + '% dari pool SHU');
   bigSuccess('Persentase bagi hasil disimpan');
   renderContent();
 }
@@ -8137,13 +8163,13 @@ function dataDaftarSHU(){
   let rows = [];
   if(tab==='saham'){
     const ks = DB.kepemilikanSaham||[];
-    const poolSHUSaham = dana.shu_saham||0;
+    const poolSHUSaham = shuPoolSplit().saham;
     const owners = hitungShuSahamOwners(poolSHUSaham, jns, ks);
     rows = Object.keys(owners).map(n=>[n, Math.round(owners[n]||0)]);
   } else {
     const nasabah = DB.users.filter(u=>u.role==='nasabah');
     const totalMudharabah = DB.tabunganAccounts.reduce((s,a)=>s+a.saldo,0);
-    const poolBHT = dana.bagi_hasil_tabungan||0;
+    const poolBHT = shuPoolSplit().bht;
     function ctkSaldoUser(u){ return DB.tabunganAccounts.filter(function(a){ return a.userId===u.id; }).reduce(function(s,a){ return s+a.saldo; },0); }
     var m = nasabah.filter(function(u){ return ctkSaldoUser(u)>0; });
     if(m.length===0) m = nasabah.filter(function(u){ return DB.tabunganAccounts.some(function(a){ return a.userId===u.id; }); });
