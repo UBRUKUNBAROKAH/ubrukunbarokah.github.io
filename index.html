@@ -8051,6 +8051,11 @@ function renderAdminSHU(user){
     html += '<div class="hint" style="margin:0 0 10px;">Pool SHU gabungan <b>'+rupiah(sp.total)+'</b> dipecah <b>'+sp.pTab+'%</b> untuk Bagi Hasil Tabungan ('+rupiah(sp.bht)+') dan <b>'+(100-sp.pTab)+'%</b> untuk SHU Saham ('+rupiah(sp.saham)+'). Persentase bisa diubah di tab Bagi Hasil Tabungan.</div>';
   }
 
+  html += '<div style="display:flex;gap:8px;margin:12px 0 2px;">';
+  html += '<button class="btn btn-outline btn-sm" style="flex:1;" onclick="unduhPdfSHU()">'+(ICONS.pdf||'📄')+' Unduh PDF</button>';
+  html += '<button class="btn btn-outline btn-sm" style="flex:1;" onclick="unduhExcelSHU()">'+(ICONS.download||'📊')+' Unduh Excel</button>';
+  html += '</div>';
+
   html += '<div class="tab-bar" style="display:flex;gap:4px;margin:14px 0 10px;border-bottom:1px solid var(--border);padding-bottom:4px;">';
   html += '<button class="btn '+(tab==='saham'?'btn-primary':'btn-outline')+' btn-sm" onclick="pilihTabSHU(\'saham\')">SHU Saham</button>';
   html += '<button class="btn '+(tab==='tabungan'?'btn-primary':'btn-outline')+' btn-sm" onclick="pilihTabSHU(\'tabungan\')">Bagi Hasil Tabungan</button>';
@@ -8116,10 +8121,6 @@ function renderAdminSHU(user){
     }
   }
 
-  html += '<div style="display:flex;gap:8px;margin-top:14px;">';
-  html += '<button class="btn btn-outline" style="flex:1;" onclick="unduhPdfSHU()">'+(ICONS.pdf||'📄')+' Unduh PDF</button>';
-  html += '<button class="btn btn-outline" style="flex:1;" onclick="unduhExcelSHU()">'+(ICONS.download||'📊')+' Unduh Excel</button>';
-  html += '</div>';
   return html;
 }
 function pilihTabSHU(tab){
