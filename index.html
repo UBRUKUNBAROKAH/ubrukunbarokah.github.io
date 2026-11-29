@@ -8022,9 +8022,18 @@ const SHU_DASAR = [
   { id:'juli',     label:'Sejak Juli 2026 (Jul–Des)', singkat:'Jul 2026', mulai:'2026-07-01', akhir:'2026-12-31' },
   { id:'semua',    label:'Semua angsuran (2020–2026)', singkat:'Semua', mulai:'', akhir:'9999-12-31' }
 ];
+const SHU_DASAR_KEY = 'ub_rukun_barokah_shu_dasar_v1';
 function shuDasarAktif(){
-  const id = (currentSubState && currentSubState.shuDasar) || 'pool';
+  let id = (currentSubState && currentSubState.shuDasar);
+  if(!id){ try{ id = localStorage.getItem(SHU_DASAR_KEY); }catch(e){} }
   return SHU_DASAR.find(function(d){ return d.id===id; }) || SHU_DASAR[0];
+}
+function pilihDasarSHU(id){
+  currentSubState.shuDasar = id;
+  try{ localStorage.setItem(SHU_DASAR_KEY, id); }catch(e){}
+  const d = shuDasarAktif();
+  renderContent();
+  toast('Dasar SHU: '+d.label+' — pembagian dihitung ulang');
 }
 function shuLabelDasar(){
   const d = shuDasarAktif();
@@ -8123,10 +8132,10 @@ function renderAdminSHU(user){
   html += '</div>';
   html += '<div class="card" style="padding:12px 18px;margin:0 0 12px;">';
   html += '<div class="section-label" style="margin:0 0 8px;">Dasar Perhitungan SHU</div>';
-  html += '<select id="shu-dasar" onchange="currentSubState.shuDasar=this.value; renderContent()" style="width:100%;border:1.5px solid var(--border);border-radius:12px;padding:9px 12px;font-size:13.5px;background:var(--surface);">';
+  html += '<select id="shu-dasar" onchange="pilihDasarSHU(this.value)" style="width:100%;border:1.5px solid var(--border);border-radius:12px;padding:9px 12px;font-size:13.5px;background:var(--surface);">';
   SHU_DASAR.forEach(function(d){ html += '<option value="'+d.id+'"'+(dasar.id===d.id?' selected':'')+'>'+escapeHtml(d.label)+'</option>'; });
   html += '</select>';
-  html += '<div class="hint" style="margin:8px 0;">Pilihan ini hanya mengubah angka dan ekspor di halaman ini. Saldo pool asli tidak diubah.</div>';
+  html += '<div class="hint" style="margin:8px 0;">Pilihan langsung menghitung ulang pembagian SHU dan diingat di perangkat ini. Saldo pool asli di database tidak diubah.</div>';
   html += '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12.5px;">';
   html += '<thead><tr><th style="text-align:left;padding:4px 6px;border-bottom:1px solid var(--border);">Dasar</th><th style="text-align:right;padding:4px 6px;border-bottom:1px solid var(--border);">Transaksi tercatat</th><th style="text-align:right;padding:4px 6px;border-bottom:1px solid var(--border);">Total SHU</th></tr></thead><tbody>';
   shuBasisRingkasan().forEach(function(r){
