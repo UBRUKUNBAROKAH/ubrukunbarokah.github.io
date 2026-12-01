@@ -723,6 +723,203 @@ a.linklike{color:var(--primary);font-size:12.5px;font-weight:700;text-decoration
 .ik-form-img{display:flex;align-items:center;gap:12px;margin-top:6px;}
 .ik-form-img img{border-radius:10px;max-height:96px;}
 </style>
+<style>
+/* =========================================================
+   TAMPILAN NASABAH v2 (scoped: hanya #content.role-nasabah)
+   Semua kelas berawalan n2- agar shell admin/koordinator tidak
+   terpengaruh. Warna tetap memakai palet brand hijau-emas.
+========================================================= */
+#content.n2-scope{
+  --n2-ink:#122019;
+  --n2-mut:#5C6E64;
+  --n2-card:#FFFFFF;
+  --n2-line:#E1E9E1;
+  --n2-soft:#F4F8F3;
+  --n2-green:#0B3D2E;
+  --n2-green2:#17634A;
+  --n2-gold:#B98F33;
+  --n2-gold-soft:#FBF1D8;
+  --n2-gold-ink:#6B5011;
+  --n2-ok:#1E7A52;
+  --n2-ok-soft:#E1F3E9;
+  --n2-warn:#8A5F00;
+  --n2-warn-soft:#FFF3D6;
+  --n2-danger:#A63A25;
+  --n2-danger-soft:#FBE9E3;
+  --n2-shadow:0 10px 28px -20px rgba(11,61,46,.55);
+  background:var(--bg);
+}
+#content.n2-scope *{box-sizing:border-box;}
+#content.n2-scope button{font-family:inherit;}
+.n2-page{display:flex;flex-direction:column;gap:14px;width:100%;max-width:760px;margin:0 auto;min-width:0;}
+.n2-page button:focus-visible,
+.n2-page a:focus-visible,
+.n2-page summary:focus-visible{outline:2px solid var(--n2-gold);outline-offset:2px;}
+
+/* sapaan + tanggal */
+.n2-hello{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:2px 2px 0;}
+.n2-hello .txt{min-width:0;}
+.n2-hello .hi{font-size:11.5px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--n2-mut);}
+.n2-hello h1{font-family:'Sora',sans-serif;font-size:20px;line-height:1.25;font-weight:800;color:var(--n2-ink);margin:3px 0 0;overflow-wrap:anywhere;}
+.n2-hello .date{font-size:11.5px;color:var(--n2-mut);margin-top:4px;}
+.n2-avatar{width:44px;height:44px;flex:0 0 44px;border-radius:15px;background:linear-gradient(135deg,var(--n2-green),var(--n2-green2));color:#fff;display:flex;align-items:center;justify-content:center;font-family:'Sora',sans-serif;font-weight:800;font-size:15px;letter-spacing:.5px;border:none;box-shadow:0 8px 18px -12px rgba(11,61,46,.9);cursor:pointer;}
+
+/* kartu utama saldo */
+.n2-hero{position:relative;overflow:hidden;border-radius:22px;padding:18px;color:#fff;background:linear-gradient(135deg,#0B3D2E 0%,#145C45 55%,#0E4A38 100%);box-shadow:0 18px 34px -22px rgba(11,61,46,.95);}
+.n2-hero::before{content:"";position:absolute;width:190px;height:190px;border-radius:50%;right:-70px;top:-80px;background:radial-gradient(circle,rgba(242,193,78,.28),rgba(242,193,78,0) 70%);pointer-events:none;}
+.n2-hero::after{content:"";position:absolute;width:150px;height:150px;border-radius:50%;left:-60px;bottom:-90px;background:rgba(255,255,255,.06);pointer-events:none;}
+.n2-hero > *{position:relative;z-index:1;}
+.n2-hero .top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}
+.n2-hero .lbl{font-size:10.5px;font-weight:800;letter-spacing:1.1px;text-transform:uppercase;color:rgba(255,255,255,.82);}
+.n2-hero .amt{font-family:'Sora',sans-serif;font-size:clamp(25px,7.4vw,32px);font-weight:800;letter-spacing:-.6px;line-height:1.15;margin-top:5px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+.n2-hero .sub{font-size:11.5px;color:rgba(255,255,255,.8);margin-top:5px;line-height:1.5;}
+.n2-eye{width:38px;height:38px;flex:0 0 38px;border-radius:12px;border:1px solid rgba(255,255,255,.26);background:rgba(255,255,255,.12);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+.n2-eye:active{background:rgba(255,255,255,.22);}
+.n2-rek{display:flex;align-items:center;gap:8px;margin-top:10px;font-family:'IBM Plex Mono',monospace;font-size:11.5px;color:rgba(255,255,255,.9);min-width:0;flex-wrap:wrap;}
+.n2-rek b{font-weight:600;letter-spacing:.6px;overflow-wrap:anywhere;}
+.n2-rek button{border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.14);color:#fff;border-radius:8px;font-size:10px;font-weight:800;letter-spacing:.3px;padding:5px 9px;cursor:pointer;flex-shrink:0;}
+.n2-hero-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:15px;}
+.n2-hero-actions button{min-height:44px;border-radius:13px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.13);color:#fff;font-size:12.5px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:7px;padding:9px 8px;cursor:pointer;line-height:1.25;}
+.n2-hero-actions button.gold{background:#F2C14E;border-color:transparent;color:#3A2A05;box-shadow:0 8px 18px -12px rgba(0,0,0,.7);}
+.n2-hero-actions button:active{transform:translateY(1px);}
+.n2-hero-actions svg{flex-shrink:0;}
+
+/* peringatan jatuh tempo */
+.n2-due{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--n2-warn-soft);border:1px solid #F0DEA6;border-radius:16px;padding:12px 14px;cursor:pointer;box-shadow:var(--n2-shadow);}
+.n2-due .ic{width:38px;height:38px;flex:0 0 38px;border-radius:12px;background:#F2C14E;color:#4A3508;display:flex;align-items:center;justify-content:center;}
+.n2-due .tx{flex:1 1 auto;min-width:0;}
+.n2-due .t{font-size:12.5px;font-weight:800;color:#5C4209;line-height:1.3;}
+.n2-due .s{font-size:11px;color:#7A5C1F;margin-top:2px;line-height:1.4;overflow-wrap:anywhere;}
+.n2-due .go{flex:0 0 auto;color:#6B5011;display:flex;align-items:center;}
+
+/* dua tile ringkasan */
+.n2-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.n2-tile{min-width:0;text-align:left;background:var(--n2-card);border:1px solid var(--n2-line);border-radius:18px;padding:13px;box-shadow:var(--n2-shadow);display:flex;flex-direction:column;gap:3px;cursor:pointer;}
+.n2-tile:active{box-shadow:inset 0 2px 6px rgba(11,61,46,.10);}
+.n2-tile .ico{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;margin-bottom:5px;}
+.n2-tile .ico.green{background:var(--n2-ok-soft);color:var(--n2-ok);}
+.n2-tile .ico.gold{background:var(--n2-gold-soft);color:var(--n2-gold-ink);}
+.n2-tile .k{font-size:10px;font-weight:800;letter-spacing:.55px;text-transform:uppercase;color:var(--n2-mut);line-height:1.3;}
+.n2-tile .v{font-family:'Sora',sans-serif;font-weight:800;font-size:clamp(14px,4.4vw,17px);color:var(--n2-ink);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;line-height:1.25;}
+.n2-tile .s{font-size:10.5px;color:var(--n2-mut);line-height:1.35;}
+
+/* judul bagian */
+.n2-sec{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 2px 0;}
+.n2-sec h2{font-family:'Sora',sans-serif;font-size:14px;font-weight:800;color:var(--n2-ink);margin:0;letter-spacing:-.1px;}
+.n2-sec .link{border:none;background:none;color:var(--n2-green2);font-size:11.5px;font-weight:800;padding:6px 2px;cursor:pointer;display:inline-flex;align-items:center;gap:2px;}
+
+/* kartu & baris daftar */
+.n2-card{background:var(--n2-card);border:1px solid var(--n2-line);border-radius:18px;box-shadow:var(--n2-shadow);overflow:hidden;}
+.n2-row{display:flex;align-items:center;gap:11px;padding:12px 14px;min-width:0;border-top:1px solid var(--n2-line);}
+.n2-row:first-child{border-top:none;}
+.n2-row .r-ic{width:36px;height:36px;flex:0 0 36px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:var(--n2-soft);color:var(--n2-green2);}
+.n2-row .r-ic.in{background:var(--n2-ok-soft);color:var(--n2-ok);}
+.n2-row .r-ic.out{background:var(--n2-danger-soft);color:var(--n2-danger);}
+.n2-row .r-ic.gold{background:var(--n2-gold-soft);color:var(--n2-gold-ink);}
+.n2-row .r-main{flex:1 1 auto;min-width:0;}
+.n2-row .r-t{font-size:12.5px;font-weight:700;color:var(--n2-ink);line-height:1.35;overflow-wrap:anywhere;}
+.n2-row .r-s{font-size:10.8px;color:var(--n2-mut);line-height:1.4;margin-top:2px;overflow-wrap:anywhere;}
+.n2-row .r-right{flex:0 0 auto;text-align:right;max-width:44%;}
+.n2-row .r-amt{font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:700;white-space:nowrap;color:var(--n2-ink);font-variant-numeric:tabular-nums;}
+.n2-row .r-amt.plus{color:var(--n2-ok);}
+.n2-row .r-amt.minus{color:var(--n2-danger);}
+.n2-row .r-after{font-size:9.8px;color:var(--n2-mut);margin-top:2px;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.n2-row.no-border{border-top:none;}
+
+/* chip filter / pilihan rekening */
+.n2-chips{display:flex;gap:8px;overflow-x:auto;padding:1px 1px 3px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+.n2-chips::-webkit-scrollbar{display:none;}
+.n2-chip{flex:0 0 auto;min-height:38px;border:1px solid var(--n2-line);background:var(--n2-card);border-radius:999px;padding:8px 14px;font-size:12px;font-weight:700;color:var(--n2-mut);cursor:pointer;line-height:1.25;display:inline-flex;align-items:center;gap:6px;}
+.n2-chip.on{background:var(--n2-green);border-color:var(--n2-green);color:#fff;box-shadow:0 6px 14px -10px rgba(11,61,46,.8);}
+.n2-chip small{font-size:10px;font-weight:600;opacity:.85;}
+.n2-acct{flex-direction:column;align-items:flex-start;gap:1px;border-radius:14px;padding:8px 13px;min-height:44px;}
+.n2-acct b{font-family:'IBM Plex Mono',monospace;font-size:10.5px;font-weight:600;}
+
+/* status chip */
+.n2-badge{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:800;letter-spacing:.3px;padding:4px 9px;border-radius:999px;white-space:nowrap;flex-shrink:0;}
+.n2-badge.ok{background:var(--n2-ok-soft);color:#145C3D;}
+.n2-badge.gold{background:var(--n2-gold-soft);color:var(--n2-gold-ink);}
+.n2-badge.warn{background:var(--n2-warn-soft);color:var(--n2-warn);}
+.n2-badge.red{background:var(--n2-danger-soft);color:#8F2C19;}
+.n2-badge.mut{background:var(--n2-soft);color:var(--n2-mut);}
+
+/* kartu pembiayaan */
+.n2-pcard{background:var(--n2-card);border:1px solid var(--n2-line);border-radius:20px;padding:15px;box-shadow:var(--n2-shadow);}
+.n2-pcard.lunas{border-color:#CFE6D9;background:linear-gradient(180deg,#FFFFFF,#F6FBF7);}
+.n2-phead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}
+.n2-phead .l{min-width:0;}
+.n2-pamt{font-family:'Sora',sans-serif;font-size:18px;font-weight:800;color:var(--n2-ink);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;line-height:1.25;}
+.n2-pmeta{font-size:10.8px;color:var(--n2-mut);margin-top:2px;line-height:1.4;overflow-wrap:anywhere;}
+.n2-akad{margin-top:7px;min-width:0;}
+.n2-akad .badge{max-width:100%;overflow-wrap:anywhere;white-space:normal;}
+.n2-bar{height:8px;background:#EAF0EA;border-radius:999px;overflow:hidden;margin-top:12px;}
+.n2-bar > i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--n2-green),#2E9E74);}
+.n2-barlbl{display:flex;justify-content:space-between;gap:8px;font-size:10.8px;color:var(--n2-mut);font-weight:700;margin-top:6px;}
+.n2-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;}
+.n2-box{background:var(--n2-soft);border-radius:12px;padding:9px 10px;min-width:0;}
+.n2-box .v{font-family:'IBM Plex Mono',monospace;font-size:12.5px;font-weight:700;color:var(--n2-ink);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;line-height:1.3;}
+.n2-box .l{font-size:10px;color:var(--n2-mut);margin-top:2px;line-height:1.3;}
+.n2-box.full{grid-column:1/-1;}
+.n2-pactions{display:grid;grid-template-columns:1fr;gap:8px;margin-top:12px;}
+.n2-btn{min-height:42px;border-radius:12px;border:1px solid var(--n2-line);background:var(--n2-card);color:var(--n2-green);font-size:12.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 12px;cursor:pointer;text-decoration:none;line-height:1.2;}
+.n2-btn.primary{background:var(--n2-green);border-color:var(--n2-green);color:#fff;}
+.n2-btn.gold{background:#F2C14E;border-color:#F2C14E;color:#3A2A05;}
+.n2-btn:active{transform:translateY(1px);}
+.n2-fold{margin-top:12px;border-top:1px dashed var(--n2-line);padding-top:10px;}
+.n2-fold summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;font-weight:800;color:var(--n2-green2);padding:4px 0;min-height:34px;}
+.n2-fold summary::-webkit-details-marker{display:none;}
+.n2-fold summary .cnt{font-weight:600;color:var(--n2-mut);font-size:10.5px;margin-left:auto;margin-right:6px;}
+.n2-fold summary .arw{transition:transform .15s;}
+.n2-fold[open] summary .arw{transform:rotate(90deg);}
+.n2-fold .inner{padding-top:2px;}
+
+/* info koperasi */
+.n2-kop{text-align:center;padding:22px 16px;background:linear-gradient(160deg,#FFFFFF 0%,#F3F8F4 100%);border:1px solid var(--n2-line);border-radius:22px;box-shadow:var(--n2-shadow);}
+.n2-kop .logo{width:72px;height:72px;border-radius:20px;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;background:var(--n2-ok-soft);color:var(--n2-green);font-size:34px;overflow:hidden;}
+.n2-kop .logo img{width:100%;height:100%;object-fit:cover;}
+.n2-kop h2{font-family:'Sora',sans-serif;font-size:18px;font-weight:800;margin:0;color:var(--n2-ink);overflow-wrap:anywhere;}
+.n2-kop p{font-size:11.5px;color:var(--n2-mut);margin:4px 0 0;line-height:1.5;}
+.n2-kop .tags{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:10px;}
+.n2-kop .tags span{font-size:10px;font-weight:800;padding:4px 9px;border-radius:999px;background:var(--n2-gold-soft);color:var(--n2-gold-ink);}
+.n2-contact{display:flex;align-items:center;gap:11px;padding:11px 14px;border-top:1px solid var(--n2-line);text-decoration:none;color:inherit;min-width:0;}
+.n2-contact:first-child{border-top:none;}
+.n2-contact .ic{width:34px;height:34px;flex:0 0 34px;border-radius:10px;background:var(--n2-soft);display:flex;align-items:center;justify-content:center;color:var(--n2-green2);font-size:16px;}
+.n2-contact .t{min-width:0;flex:1 1 auto;}
+.n2-contact .t b{display:block;font-size:9.8px;letter-spacing:.5px;text-transform:uppercase;color:var(--n2-mut);font-weight:800;}
+.n2-contact .t span{display:block;font-size:12.5px;color:var(--n2-ink);margin-top:1px;overflow-wrap:anywhere;line-height:1.4;}
+.n2-contact .go{flex:0 0 auto;color:var(--n2-mut);}
+.n2-prose{font-size:12.5px;line-height:1.65;color:var(--n2-ink);white-space:pre-wrap;overflow-wrap:anywhere;}
+.n2-mini{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-top:1px dashed var(--n2-line);}
+.n2-mini:first-child{border-top:none;padding-top:0;}
+.n2-mini:last-child{padding-bottom:0;}
+.n2-mini .dot{width:26px;height:26px;flex:0 0 26px;border-radius:8px;background:var(--n2-ok-soft);color:var(--n2-ok);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;}
+.n2-mini .t{min-width:0;flex:1 1 auto;}
+.n2-mini .t b{font-size:12.5px;color:var(--n2-ink);display:block;line-height:1.35;overflow-wrap:anywhere;}
+.n2-mini .t span{font-size:11px;color:var(--n2-mut);display:block;margin-top:1px;line-height:1.4;overflow-wrap:anywhere;}
+.n2-mini .v{flex:0 0 auto;font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:700;color:var(--n2-green2);white-space:nowrap;}
+.n2-card-pad{padding:14px;}
+
+/* keadaan kosong */
+.n2-empty{text-align:center;padding:28px 16px;background:var(--n2-card);border:1px dashed var(--n2-line);border-radius:18px;color:var(--n2-mut);}
+.n2-empty .ic{width:46px;height:46px;border-radius:14px;background:var(--n2-soft);display:flex;align-items:center;justify-content:center;margin:0 auto 10px;font-size:22px;}
+.n2-empty .t{font-size:13px;font-weight:800;color:var(--n2-ink);}
+.n2-empty .d{font-size:11.5px;line-height:1.5;margin-top:4px;}
+
+.n2-note{font-size:11px;line-height:1.55;color:var(--n2-mut);text-align:center;padding:0 10px;}
+
+@media (max-width:380px){
+  .n2-hero{padding:16px;border-radius:20px;}
+  .n2-hero-actions button{font-size:11.5px;padding:8px 5px;gap:5px;}
+  .n2-tile{padding:11px;}
+  .n2-pcard{padding:13px;}
+  .n2-row{padding:11px 12px;gap:9px;}
+  .n2-row .r-right{max-width:46%;}
+}
+@media (min-width:769px){
+  .n2-page{max-width:720px;}
+  .n2-hello h1{font-size:23px;}
+}
+</style>
 </head>
 <body>
 
@@ -3784,6 +3981,9 @@ function renderContent(){
   const el = document.getElementById('content');
   const user = currentUser();
   if(!user) return;
+  // Desain nasabah v2 hanya diaktifkan untuk peran nasabah. Shell admin &
+  // koordinator tetap memakai gaya lama.
+  el.classList.toggle('n2-scope', user.role==='nasabah');
   const active = document.activeElement;
   const activeId = (active && el.contains(active) && active.id) ? active.id : null;
   const selStart = activeId && active.selectionStart!=null ? active.selectionStart : null;
@@ -11726,92 +11926,141 @@ function hapusIklan(id){
 /* =========================================================
    NASABAH: BERANDA
 ========================================================= */
+/* ---------- helper khusus tampilan nasabah v2 ---------- */
+function _nasNextDue(p){
+  if(!p) return null;
+  const tenor = Number(p.tenor)||0;
+  let sisa = Number(p.sisaAngsuran);
+  if(!isFinite(sisa)) sisa = Math.max(0, tenor - ((p.riwayatAngsuran||[]).length));
+  if(sisa<=0) return null;
+  const paid = Math.max(0, tenor - sisa);
+  const d = new Date(p.mulai);
+  if(isNaN(d.getTime())) return null;
+  d.setMonth(d.getMonth()+paid+1);
+  return d;
+}
+function _nasTxLabel(t){
+  if(t.tipe==='setor') return 'Setoran '+jenisName(t.jenisId);
+  if(t.tipe==='tarik') return 'Penarikan '+jenisName(t.jenisId);
+  if(t.tipe==='transfer_masuk') return 'Transfer masuk';
+  if(t.tipe==='transfer_keluar') return 'Transfer keluar';
+  if(t.tipe==='bayar_sp') return 'Bayar pembiayaan';
+  return jenisName(t.jenisId);
+}
+function _nasInitials(nama){
+  return (String(nama||' ').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2) || '?').toUpperCase();
+}
+function _nasChevron(){
+  return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+}
+function _nasTgl(d, opts){
+  if(!d) return '-';
+  const x = new Date(d);
+  if(isNaN(x.getTime())) return '-';
+  return x.toLocaleDateString('id-ID', opts || {day:'numeric',month:'short',year:'numeric'});
+}
+
 function renderNasBeranda(user){
   const totalTab = totalSaldoUser(user.id);
+  const accs = userAccounts(user.id);
   const pembAktif = pembiayaanForUser(user.id).filter(p=>p.statusPengajuan==='approved' && p.status!=='lunas');
   const totalSisaPemb = pembAktif.reduce((s,p)=>{
-    const totalKew = totalKewOf(p);
-    const totalDibayar = (p.riwayatAngsuran||[]).reduce((a,x)=>a+x.jumlah,0);
-    return s + Math.max(totalKew - totalDibayar, 0);
+    return s + Math.max(totalKewOf(p) - totalDibayarOf(p), 0);
   },0);
-  const isiAwal = (user.nama||' ').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
-  const _uAccs = userAccounts(user.id);
-  const _noRek = user.noRekening || (_uAccs[0] ? _uAccs[0].acc.noRekening : '') || '';
-  const _sl = (DB.koperasi.info && DB.koperasi.info.slogan) ? DB.koperasi.info.slogan.trim() : '';
-  const _msgs = _sl ? [DB.koperasi.nama+' &middot; '+_sl, _sl, 'Tabungan, pembiayaan & saham syariah', 'Menuju mandiri bersama '+DB.koperasi.nama]
-                    : [DB.koperasi.nama, 'Simpan pinjam menyejahterakan anggota', 'Tabungan & pembiayaan syariah', 'Wujudkan masa depan bersama '+DB.koperasi.nama];
-  const _orn = '<span class="u-i">✦</span>';
-  const marquee = `<div class="ubr-marquee"><span class="ubr-shine"></span><div class="ubr-track">${_msgs.map(m=>`<span>${_orn}${m}</span>`).join('')}</div></div>`;
-  const chev = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+  const noRek = user.noRekening || (accs[0] ? accs[0].acc.noRekening : '') || '';
+  const hide = !!currentSubState.nasHideSaldo;
+  const firstName = (String(user.nama||'').trim().split(/\s+/)[0]) || 'Anggota';
+  const today = new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  const recent = txForUser(user.id).slice(0,4);
+  const nextP = pembAktif.slice().sort((a,b)=>{
+    const da = _nasNextDue(a), db = _nasNextDue(b);
+    if(!da && !db) return 0;
+    if(!da) return 1;
+    if(!db) return -1;
+    return da - db;
+  })[0];
+  const nextDue = nextP ? _nasNextDue(nextP) : null;
+  const late = !!(nextDue && nextDue < new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()));
+  const eye = hide
+    ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 10.6a2.4 2.4 0 0 0 3.4 3.4"/><path d="M9.4 5.3A10.4 10.4 0 0 1 12 5c5 0 8.7 4.1 9.7 7-.3.9-.9 2-1.8 3.1"/><path d="M6.1 6.9C4.1 8.3 2.8 10.3 2.3 12c1 2.9 4.7 7 9.7 7 1.3 0 2.5-.3 3.6-.7"/></svg>'
+    : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2.3 12S6 5 12 5s9.7 7 9.7 7-3.7 7-9.7 7-9.7-7-9.7-7Z"/><circle cx="12" cy="12" r="2.7"/></svg>';
+  const recentHTML = recent.length ? recent.map(t=>{
+    const plus = txIsPlus(t);
+    const ic = plus ? ICONS.down : ICONS.up;
+    return `
+      <div class="n2-row">
+        <div class="r-ic ${plus?'in':'out'}">${ic}</div>
+        <div class="r-main">
+          <div class="r-t">${_nasTxLabel(t)}</div>
+          <div class="r-s">${fmtDateShort(t.tanggal)}${t.keterangan?' &middot; '+t.keterangan:''}</div>
+        </div>
+        <div class="r-right">
+          <div class="r-amt ${plus?'plus':'minus'}">${plus?'+':'-'}${rupiah(t.jumlah)}</div>
+          ${t.saldoSetelah!=null?`<div class="r-after">Saldo ${rupiah(t.saldoSetelah)}</div>`:''}
+        </div>
+      </div>`;
+  }).join('') : `<div class="n2-empty" style="border:none;background:transparent;box-shadow:none;padding:22px 12px;"><div class="t">Belum ada transaksi</div><div class="d">Transaksi tabungan akan tampil di sini.</div></div>`;
   return `
-    <div style="position:sticky;top:var(--header-h,76px);z-index:6;background:var(--bg);padding:2px 0 4px;margin-bottom:10px;">
-    <div class="page-title" style="margin:0;">Beranda<span class="sub">${DB.koperasi.nama}</span></div>
-    </div>
-    ${marquee}
-
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:2px 0 12px;">
-      <button class="btn btn-primary" style="padding:13px;white-space:normal;line-height:1.3;" onclick="openTransferModal()"><span style="display:flex;align-items:center;justify-content:center;gap:7px;">${ICON_SWAP} Transfer</span></button>
-      <button class="btn btn-gold" style="padding:13px;white-space:normal;line-height:1.3;" onclick="openBayarSPModal()"><span style="display:flex;align-items:center;justify-content:center;gap:7px;">${ICONS.finance} Bayar Pembiayaan</span></button>
-    </div>
-
-    <div style="cursor:pointer;position:relative;overflow:hidden;border-radius:18px;background:linear-gradient(135deg,#C9A44C 0%,#B98F33 40%,#8a6a1f 100%);box-shadow:4px 6px 16px rgba(138,106,31,.45), inset 0 1px 0 rgba(255,255,255,.35);margin-bottom:12px;" onclick="go('profil_saya')">
-      <div style="position:absolute;top:-40px;right:-30px;width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.08);"></div>
-      <div style="position:absolute;bottom:-55px;left:-35px;width:160px;height:160px;border-radius:50%;background:rgba(255,255,255,.06);"></div>
-      <div style="position:relative;padding:20px;color:#fff;">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;">
-          <div style="font-size:9.5px;font-weight:800;letter-spacing:1.8px;opacity:.95;">${DB.koperasi.nama.toUpperCase()}</div>
-          <div style="font-size:9px;letter-spacing:1.2px;opacity:.85;font-weight:700;">SIMPANAN</div>
+    <div class="n2-page">
+      <div class="n2-hello">
+        <div class="txt">
+          <div class="hi">Assalamu'alaikum</div>
+          <h1>${firstName}</h1>
+          <div class="date">${today}</div>
         </div>
-        <div style="display:flex;align-items:center;gap:9px;margin-top:18px;">
-          <div style="width:36px;height:27px;border-radius:6px;background:linear-gradient(135deg,#F1E3C2,#d9c48f);position:relative;box-shadow:0 2px 5px rgba(0,0,0,.25);">
-            <div style="position:absolute;inset:5px;border:1px solid rgba(138,106,31,.55);border-radius:4px;"></div>
-            <div style="position:absolute;top:0;bottom:0;left:50%;width:1px;background:rgba(138,106,31,.4);"></div>
-          </div>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".85"><path d="M3 9a15 15 0 0 1 18 0"/><path d="M6.5 12.5a10 10 0 0 1 11 0"/><path d="M9.8 16a5 5 0 0 1 4.4 0"/><circle cx="12" cy="19" r="1"/></svg>
-        </div>
-        <div style="font-family:'IBM Plex Mono',monospace;font-size:19px;letter-spacing:2.5px;margin-top:12px;text-shadow:0 1px 2px rgba(0,0,0,.25);">${_noRek || '----------'}</div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;">
+        <button class="n2-avatar" onclick="go('profil_saya')" title="Buka profil" aria-label="Buka profil ${user.nama}">${_nasInitials(user.nama)}</button>
+      </div>
+
+      <div class="n2-hero">
+        <div class="top">
           <div style="min-width:0;">
-            <div style="font-size:8.5px;letter-spacing:1.4px;opacity:.75;font-weight:700;">NOMOR REKENING &middot; ${roleLabel(user.role).toUpperCase()}</div>
-            <div style="font-family:'Sora',sans-serif;font-weight:700;font-size:16px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${user.nama}</div>
-            ${_uAccs.length ? `<div style="font-size:9px;opacity:.85;margin-top:6px;font-family:'IBM Plex Mono',monospace;">${_uAccs.map(a=>jenisName(a.j.id)+' '+a.acc.noRekening).join(' &middot; ')}</div>` : ''}
+            <div class="lbl">Total simpanan</div>
+            <div class="amt">${hide?'Rp •••••••':rupiah(totalTab)}</div>
+            <div class="sub">${accs.length} rekening${pembAktif.length?' &middot; '+pembAktif.length+' pembiayaan berjalan':''}</div>
           </div>
-          <button type="button" onclick="event.stopPropagation();copyText('${_noRek}','No. rekening')" style="background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.35);border-radius:10px;color:#fff;padding:8px 13px;font-size:12px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:6px;flex-shrink:0;box-shadow:0 2px 6px rgba(0,0,0,.2);">📋 Salin</button>
+          <button class="n2-eye" onclick="currentSubState.nasHideSaldo=!currentSubState.nasHideSaldo; renderContent()" aria-label="${hide?'Tampilkan saldo':'Sembunyikan saldo'}">${eye}</button>
+        </div>
+        ${noRek?`<div class="n2-rek"><span>NO. REK</span><b>${noRek}</b><button type="button" onclick="copyText('${noRek}','No. rekening')">SALIN</button></div>`:''}
+        <div class="n2-hero-actions">
+          <button type="button" class="gold" onclick="openTransferModal()">${ICON_SWAP} Transfer</button>
+          <button type="button" onclick="openBayarSPModal()">${ICONS.finance} Bayar Pembiayaan</button>
         </div>
       </div>
-      <div style="position:relative;background:rgba(0,0,0,.14);height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:8.5px;letter-spacing:1.6px;color:rgba(255,255,255,.9);font-weight:700;">
-        <span>KARTU ANGGOTA</span>
-        <span>✦ KETUK UNTUK INFO AKUN</span>
-      </div>
-    </div>
 
-    <div class="card" style="cursor:pointer;" onclick="go('nas_tabungan')">
-      <div class="flex-between">
-        <div style="display:flex;align-items:center;gap:13px;">
-          <div style="width:40px;height:40px;flex-shrink:0;border-radius:12px;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;">${ICONS.wallet}</div>
-          <div>
-            <div style="font-size:12px;color:var(--muted);font-weight:700;letter-spacing:.4px;">TOTAL TABUNGAN</div>
-            <div style="font-family:'Sora',sans-serif;font-weight:800;font-size:22px;color:var(--primary);margin-top:2px;">${rupiah(totalTab)}</div>
-          </div>
-        </div>
-        <div style="color:var(--primary);font-size:11.5px;font-weight:700;display:flex;align-items:center;gap:3px;">Buku <span>${chev}</span></div>
-      </div>
-    </div>
+      ${nextDue?`
+      <button class="n2-due" onclick="go('nas_pembiayaan')">
+        <span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M7 2.5v4M17 2.5v4M3 9.5h18"/></svg></span>
+        <span class="tx">
+          <span class="t">${late?'Angsuran sudah jatuh tempo':'Angsuran berikutnya'} &middot; ${_nasTgl(nextDue,{day:'numeric',month:'short'})}</span>
+          <span class="s">${rupiah(nextP.angsuranPerBulan)} / bulan &middot; sisa ${nextP.sisaAngsuran} angsuran${nextP.sisaAngsuran>1?'':' lagi'}</span>
+        </span>
+        <span class="go">${_nasChevron()}</span>
+      </button>`:''}
 
-    <div class="card" style="cursor:pointer;" onclick="go('nas_pembiayaan')">
-      <div class="flex-between">
-        <div style="display:flex;align-items:center;gap:13px;">
-          <div style="width:40px;height:40px;flex-shrink:0;border-radius:12px;background:var(--gold-soft);color:var(--gold);display:flex;align-items:center;justify-content:center;">${ICONS.finance}</div>
-          <div>
-            <div style="font-size:12px;color:var(--muted);font-weight:700;letter-spacing:.4px;">SISA PEMBIAYAAN${pembAktif.length ? ' ('+pembAktif.length+' aktif)' : ''}</div>
-            <div style="font-family:'Sora',sans-serif;font-weight:800;font-size:22px;color:var(--gold);margin-top:2px;">${rupiah(totalSisaPemb)}</div>
-          </div>
-        </div>
-        <div style="color:var(--primary);font-size:11.5px;font-weight:700;display:flex;align-items:center;gap:3px;">Tagihan <span>${chev}</span></div>
+      <div class="n2-tiles">
+        <button class="n2-tile" onclick="go('nas_tabungan')">
+          <span class="ico green">${ICONS.wallet}</span>
+          <span class="k">Tabungan</span>
+          <span class="v">${hide?'Rp •••••••':rupiah(totalTab)}</span>
+          <span class="s">${accs.length} rekening &middot; lihat buku</span>
+        </button>
+        <button class="n2-tile" onclick="go('nas_pembiayaan')">
+          <span class="ico gold">${ICONS.finance}</span>
+          <span class="k">Sisa pembiayaan</span>
+          <span class="v">${rupiah(totalSisaPemb)}</span>
+          <span class="s">${pembAktif.length?pembAktif.length+' berjalan':'Tidak ada tagihan'}</span>
+        </button>
       </div>
-    </div>
 
-    ${iklanBannerHTML()}
+      <div class="n2-sec">
+        <h2>Transaksi terakhir</h2>
+        <button class="link" onclick="go('nas_tabungan')">Lihat semua ${_nasChevron()}</button>
+      </div>
+      <div class="n2-card">${recentHTML}</div>
+
+      ${iklanBannerHTML()}
+      <div class="n2-note">Setoran dan penarikan dilakukan melalui koordinator kelompok Anda.</div>
+    </div>
   `;
 }
 
@@ -11820,69 +12069,105 @@ function renderNasBeranda(user){
 ========================================================= */
 function renderNasInfo(user){
   const info = DB.koperasi.info || {};
+  const nm = DB.koperasi.nama || 'Koperasi';
   const iconKoperasi = DB.koperasi.iconImage || null;
-  const iconEl = iconKoperasi
-    ? '<img src="'+iconKoperasi+'" style="width:72px;height:72px;border-radius:50%;object-fit:cover;">'
-    : '<div style="font-size:56px;line-height:1;">'+(DB.koperasi.icon||'🏦')+'</div>';
+  const logo = iconKoperasi
+    ? '<img src="'+iconKoperasi+'" alt="Logo '+escapeHtml(nm)+'">'
+    : (DB.koperasi.icon || '🏦');
+  const slogan = (info.slogan||'').trim();
+  const koor = koordinatorForKelompok(user.kelompokId);
+  const kontak = [];
+  if(info.telepon) kontak.push({ic:'📞', label:'Telepon', val:info.telepon, href:'tel:'+String(info.telepon).replace(/[^\d+]/g,'')});
+  if(info.email) kontak.push({ic:'✉️', label:'Email', val:info.email, href:'mailto:'+String(info.email).trim()});
+  if(info.website){
+    let web = String(info.website).trim();
+    const href = /^https?:\/\//i.test(web) ? web : 'https://'+web.replace(/^\/+/,'');
+    kontak.push({ic:'🌐', label:'Website', val:web, href:href});
+  }
   return `
-    <div style="position:sticky;top:var(--header-h,76px);z-index:6;background:var(--bg);padding:2px 0 4px;margin-bottom:10px;">
-    <div class="page-title" style="margin:0 0 10px;">Info Koperasi<span class="sub">${DB.koperasi.nama}</span></div>
-    </div>
-    <div class="card" style="text-align:center;padding:24px 16px;">
-      <div style="margin-bottom:12px;">${iconEl}</div>
-      <div style="font-size:18px;font-weight:700;margin-bottom:4px;">${DB.koperasi.nama}</div>
-      <div style="font-size:12px;color:var(--muted);">Koperasi Simpan Pinjam</div>
-    </div>
-    ${info.alamat ? `
-    <div class="card">
-      <div class="section-label" style="margin-top:0;">Alamat</div>
-      <div style="font-size:13px;line-height:1.6;white-space:pre-wrap;">${info.alamat}</div>
-    </div>` : ''}
-    ${(info.telepon||info.email||info.website) ? `
-    <div class="card">
-      <div class="section-label" style="margin-top:0;">Kontak</div>
-      <div style="font-size:13px;line-height:1.8;">
-        ${info.telepon ? '<div>📞 ${info.telepon}</div>' : ''}
-        ${info.email ? '<div>✉️ ${info.email}</div>' : ''}
-        ${info.website ? '<div>🌐 ${info.website}</div>' : ''}
+    <div class="n2-page">
+      <div class="n2-kop">
+        <div class="logo">${logo}</div>
+        <h2>${nm}</h2>
+        <p>${slogan || 'Koperasi Simpan Pinjam Syariah'}</p>
+        <div class="tags"><span>Simpanan</span><span>Pembiayaan</span><span>Saham</span></div>
       </div>
-    </div>` : ''}
-    ${info.visi ? `
-    <div class="card">
-      <div class="section-label" style="margin-top:0;">Visi</div>
-      <div style="font-size:13px;line-height:1.6;white-space:pre-wrap;">${info.visi}</div>
-    </div>` : ''}
-    ${info.misi ? `
-    <div class="card">
-      <div class="section-label" style="margin-top:0;">Misi</div>
-      <div style="font-size:13px;line-height:1.6;white-space:pre-wrap;">${info.misi}</div>
-    </div>` : ''}
-    ${info.tentang ? `
-    <div class="card">
-      <div class="section-label" style="margin-top:0;">Tentang Kami</div>
-      <div style="font-size:13px;line-height:1.6;white-space:pre-wrap;">${info.tentang}</div>
-    </div>` : ''}
-    <div class="card">
-      <div class="section-label" style="margin-top:0;">Jenis Simpanan Syariah</div>
-      <div style="font-size:12px;line-height:1.7;color:var(--text);">
-        <div style="background:var(--primary-soft);padding:8px 10px;border-radius:6px;margin-bottom:8px;">
-          <b>Mudharabah</b> — Bagi hasil sesuai nisbah. Cocok untuk investasi/deposito.
+
+      ${kontak.length?`
+      <div class="n2-sec"><h2>Kontak</h2></div>
+      <div class="n2-card">
+        ${kontak.map(k=>`
+          <a class="n2-contact" href="${k.href}"${k.href.startsWith('http')?' target="_blank" rel="noopener"':''}>
+            <span class="ic">${k.ic}</span>
+            <span class="t"><b>${k.label}</b><span>${escapeHtml(k.val)}</span></span>
+            <span class="go">${_nasChevron()}</span>
+          </a>`).join('')}
+      </div>`:''}
+
+      ${info.alamat?`
+      <div class="n2-sec"><h2>Alamat</h2></div>
+      <div class="n2-card n2-card-pad">
+        <div class="n2-prose">${escapeHtml(info.alamat)}</div>
+      </div>`:''}
+
+      ${koor?`
+      <div class="n2-sec"><h2>Koordinator kelompok</h2></div>
+      <div class="n2-card n2-card-pad">
+        <div class="n2-mini">
+          <span class="dot">${_nasInitials(koor.nama)}</span>
+          <span class="t"><b>${koor.nama}</b><span>${kelompokName(user.kelompokId)}</span></span>
+          <span class="v">Pembina</span>
         </div>
-        <div style="background:var(--primary-soft);padding:8px 10px;border-radius:6px;margin-bottom:8px;">
-          <b>Wadi'ah</b> — Titipan, dana fleksibel. Cocok untuk tabungan harian.
+      </div>`:''}
+
+      ${info.visi?`
+      <div class="n2-sec"><h2>Visi</h2></div>
+      <div class="n2-card n2-card-pad"><div class="n2-prose">${escapeHtml(info.visi)}</div></div>`:''}
+
+      ${info.misi?`
+      <div class="n2-sec"><h2>Misi</h2></div>
+      <div class="n2-card n2-card-pad"><div class="n2-prose">${escapeHtml(info.misi)}</div></div>`:''}
+
+      ${info.tentang?`
+      <div class="n2-sec"><h2>Tentang kami</h2></div>
+      <div class="n2-card n2-card-pad"><div class="n2-prose">${escapeHtml(info.tentang)}</div></div>`:''}
+
+      <div class="n2-sec"><h2>Jenis simpanan</h2></div>
+      <div class="n2-card n2-card-pad">
+        <div class="n2-mini">
+          <span class="dot">M</span>
+          <span class="t"><b>Mudharabah</b><span>Bagi hasil sesuai nisbah, cocok untuk investasi.</span></span>
         </div>
-        <div style="background:var(--primary-soft);padding:8px 10px;border-radius:6px;margin-bottom:12px;">
-          <b>Umroh/Haji</b> — Simpanan khusus ibadah, terarah dan disiplin.
+        <div class="n2-mini">
+          <span class="dot">W</span>
+          <span class="t"><b>Wadi'ah</b><span>Titipan dana fleksibel untuk kebutuhan harian.</span></span>
         </div>
-        <div style="margin-top:8px;"><b>Jenis yang tersedia:</b></div>
-        ${DB.koperasi.jenisTabungan.map(j => '<div>• <b>'+j.nama+'</b> — setoran minimal '+rupiah(j.wajibMinimal)+'</div>').join('')}
+        <div class="n2-mini">
+          <span class="dot">U</span>
+          <span class="t"><b>Umroh/Haji</b><span>Simpanan khusus ibadah, terarah dan disiplin.</span></span>
+        </div>
       </div>
-    </div>
-    <div class="card">
-      <div class="section-label" style="margin-top:0;">Jenis Saham</div>
-      <div style="font-size:13px;line-height:1.8;">
-        ${(DB.koperasi.saham.jenis||[]).map(j => '<div>• <b>'+j.nama+'</b> — '+rupiah(j.hargaPerLembar)+'/lembar</div>').join('') || '<div>Belum ada jenis saham</div>'}
+
+      <div class="n2-sec"><h2>Rekening tersedia</h2></div>
+      <div class="n2-card n2-card-pad">
+        ${(DB.koperasi.jenisTabungan||[]).map(j=>`
+          <div class="n2-mini">
+            <span class="dot">${escapeHtml(String(j.nama||'?').slice(0,1).toUpperCase())}</span>
+            <span class="t"><b>${escapeHtml(j.nama)}</b><span>Setoran minimal ${rupiah(j.wajibMinimal)}</span></span>
+          </div>`).join('') || `<div class="n2-prose">Belum ada jenis simpanan.</div>`}
       </div>
+
+      <div class="n2-sec"><h2>Jenis saham</h2></div>
+      <div class="n2-card n2-card-pad">
+        ${((DB.koperasi.saham&&DB.koperasi.saham.jenis)||[]).map(j=>`
+          <div class="n2-mini">
+            <span class="dot">${escapeHtml(String(j.nama||'?').slice(0,1).toUpperCase())}</span>
+            <span class="t"><b>${escapeHtml(j.nama)}</b><span>Nominal per lembar</span></span>
+            <span class="v">${rupiah(j.nominalPerLembar||0)}</span>
+          </div>`).join('') || `<div class="n2-prose">Belum ada jenis saham.</div>`}
+      </div>
+
+      <div class="n2-note">Butuh bantuan? Hubungi koordinator kelompok atau admin koperasi.</div>
     </div>
   `;
 }
@@ -11894,8 +12179,16 @@ function renderNasTabungan(user){
   const accs = userAccounts(user.id);
   if(!accs.length){
     return `
-      <div class="page-title">Buku Tabungan<span class="sub">${user.nama}</span></div>
-      <div class="hint">Belum ada rekening tabungan yang dibuka.</div>
+      <div class="n2-page">
+        <div class="n2-hello">
+          <div class="txt"><div class="hi">Buku tabungan</div><h1>${user.nama}</h1></div>
+        </div>
+        <div class="n2-empty">
+          <div class="ic">💰</div>
+          <div class="t">Belum ada rekening tabungan</div>
+          <div class="d">Rekening akan dibuka oleh koordinator kelompok Anda.</div>
+        </div>
+      </div>
     `;
   }
   const activeJenisId = currentSubState.tabJenisId && accs.some(x=>x.j.id===currentSubState.tabJenisId)
@@ -11903,32 +12196,99 @@ function renderNasTabungan(user){
     : accs[0].j.id;
   currentSubState.tabJenisId = activeJenisId;
   const selected = accs.find(x=>x.j.id===activeJenisId) || accs[0];
-  const tx = txForUser(user.id).filter(t=>t.jenisId===activeJenisId);
+  const noRek = selected.acc.noRekening || user.noRekening || '';
+  const allTx = txForUser(user.id).filter(t=>t.jenisId===activeJenisId);
+  const filter = (currentSubState.nasTxFilter==='masuk' || currentSubState.nasTxFilter==='keluar') ? currentSubState.nasTxFilter : 'semua';
+  const tx = allTx.filter(t=> filter==='masuk' ? txIsPlus(t) : filter==='keluar' ? !txIsPlus(t) : true);
+  const hide = !!currentSubState.nasHideSaldo;
+  const totalMasuk = allTx.filter(txIsPlus).reduce((s,t)=>s+Number(t.jumlah||0),0);
+  const totalKeluar = allTx.filter(t=>!txIsPlus(t)).reduce((s,t)=>s+Number(t.jumlah||0),0);
+  const eye = hide
+    ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 10.6a2.4 2.4 0 0 0 3.4 3.4"/><path d="M9.4 5.3A10.4 10.4 0 0 1 12 5c5 0 8.7 4.1 9.7 7-.3.9-.9 2-1.8 3.1"/><path d="M6.1 6.9C4.1 8.3 2.8 10.3 2.3 12c1 2.9 4.7 7 9.7 7 1.3 0 2.5-.3 3.6-.7"/></svg>'
+    : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2.3 12S6 5 12 5s9.7 7 9.7 7-3.7 7-9.7 7-9.7-7-9.7-7Z"/><circle cx="12" cy="12" r="2.7"/></svg>';
+  // Kelompokkan transaksi per bulan agar riwayat panjang mudah dibaca.
+  const groups = [];
+  tx.forEach(t=>{
+    const d = new Date(t.tanggal);
+    const label = isNaN(d.getTime()) ? 'Tanpa tanggal' : d.toLocaleDateString('id-ID',{month:'long',year:'numeric'});
+    let g = groups.find(x=>x.label===label);
+    if(!g){ g = {label, items:[]}; groups.push(g); }
+    g.items.push(t);
+  });
   return `
-    <div style="position:sticky;top:var(--header-h,76px);z-index:6;background:var(--bg);padding:2px 0 4px;margin-bottom:10px;">
-    <div class="page-title" style="margin:0 0 10px;">Buku Tabungan<span class="sub">${user.nama}</span></div>
-    ${accs.length>1 ? `<div class="tabs">${accs.map(({j})=>`<button class="${j.id===activeJenisId?'active':''}" onclick="currentSubState.tabJenisId='${j.id}'; renderContent()">${j.nama}</button>`).join('')}</div>` : ''}
-    <div class="hero-balance">
-      <div class="greet">Saldo ${selected.j.nama}</div>
-      <div class="amount">${rupiah(selected.acc.saldo)}</div>
-      <div class="rekening" style="display:flex;align-items:center;gap:8px;">NO. REK ${selected.acc.noRekening || user.noRekening} <button onclick="event.stopPropagation();copyText('${selected.acc.noRekening || user.noRekening}','No. rekening')" style="background:rgba(255,255,255,.18);border:none;border-radius:6px;color:#fff;padding:3px 8px;font-size:10px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;">Salin</button></div>
-    </div>
-    </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:2px;">
-      <button class="btn btn-primary" onclick="openTransferModal()">${ICON_SWAP} Transfer</button>
-      <button class="btn btn-gold" onclick="openBayarSPModal()">Bayar Pembiayaan</button>
-    </div>
-    <div class="section-label" style="margin-top:0;">Riwayat transaksi &middot; ${selected.j.nama}</div>
-    <div class="card" style="padding:2px 16px;">
-      ${tx.length ? tx.map(t=>`
-        <div class="tx-list-item">
-          <div class="tx-ic ${t.tipe==='setor'?'in':t.tipe==='transfer_masuk'?'transin':'out'}">${txIsPlus(t)?ICONS.down:ICONS.up}</div>
-          <div class="tx-info"><div class="t">${jenisName(t.jenisId)} ${txIsTransferTipe(t)?`<span style="font-size:9px;font-weight:700;padding:1px 6px;border-radius:4px;color:#fff;background:var(--gold);margin-left:4px;">${txBadgeLabel(t)}</span>`:''}</div><div class="s">${fmtDateShort(t.tanggal)} &middot; ${t.tipe==='setor'?'Setor':t.tipe==='tarik'?'Tarik':txBadgeLabel(t)}${t.keterangan?` — ${t.keterangan}`:''}</div></div>
-          <div class="tx-amt ${txIsPlus(t)?'plus':'minus'}">${txIsPlus(t)?'+':'-'}${rupiah(t.jumlah)}</div>
+    <div class="n2-page">
+      <div class="n2-hello">
+        <div class="txt">
+          <div class="hi">Buku tabungan</div>
+          <h1>${user.nama}</h1>
+          <div class="date">${accs.length} rekening &middot; ${allTx.length} transaksi</div>
         </div>
-      `).join('') : `<div class="hint" style="text-align:center;padding:16px 0;">Belum ada transaksi pada buku ini</div>`}
+        <button class="n2-avatar" onclick="go('profil_saya')" title="Buka profil" aria-label="Buka profil ${user.nama}">${_nasInitials(user.nama)}</button>
+      </div>
+
+      ${accs.length>1?`<div class="n2-chips" aria-label="Pilih rekening">${accs.map(({j,acc})=>`
+        <button aria-pressed="${j.id===activeJenisId}" class="n2-chip n2-acct ${j.id===activeJenisId?'on':''}" onclick="currentSubState.tabJenisId='${j.id}'; renderContent()">
+          <span>${j.nama}${acc.nonaktif?' (nonaktif)':''}</span>
+          <b>${hide?'Rp •••':rupiah(acc.saldo)}</b>
+        </button>`).join('')}</div>`:''}
+
+      <div class="n2-hero">
+        <div class="top">
+          <div style="min-width:0;">
+            <div class="lbl">Saldo ${selected.j.nama}</div>
+            <div class="amt">${hide?'Rp •••••••':rupiah(selected.acc.saldo)}</div>
+            <div class="sub">${selected.acc.nonaktif?'Rekening nonaktif — transaksi ditahan':`Masuk ${rupiah(totalMasuk)} &middot; Keluar ${rupiah(totalKeluar)}`}</div>
+          </div>
+          <button class="n2-eye" onclick="currentSubState.nasHideSaldo=!currentSubState.nasHideSaldo; renderContent()" aria-label="${hide?'Tampilkan saldo':'Sembunyikan saldo'}">${eye}</button>
+        </div>
+        ${noRek?`<div class="n2-rek"><span>NO. REK</span><b>${noRek}</b><button type="button" onclick="copyText('${noRek}','No. rekening')">SALIN</button></div>`:''}
+        ${selected.acc.nonaktif?`<div class="sub" style="color:#FFE1A8;margin-top:8px;">Hubungi koordinator/admin untuk mengaktifkan kembali rekening ini.</div>`:''}
+        <div class="n2-hero-actions">
+          <button type="button" class="gold" onclick="openTransferModal()">${ICON_SWAP} Transfer</button>
+          <button type="button" onclick="openBayarSPModal()">${ICONS.finance} Bayar Pembiayaan</button>
+        </div>
+      </div>
+
+      <div class="n2-sec">
+        <h2>Riwayat transaksi</h2>
+        <span style="font-size:10.5px;color:var(--n2-mut);font-weight:700;">${selected.j.nama}</span>
+      </div>
+
+      ${allTx.length?`
+      <div class="n2-chips" aria-label="Filter transaksi">
+        <button aria-pressed="${filter==='semua'}" class="n2-chip ${filter==='semua'?'on':''}" onclick="currentSubState.nasTxFilter='semua'; renderContent()">Semua</button>
+        <button aria-pressed="${filter==='masuk'}" class="n2-chip ${filter==='masuk'?'on':''}" onclick="currentSubState.nasTxFilter='masuk'; renderContent()">Masuk</button>
+        <button aria-pressed="${filter==='keluar'}" class="n2-chip ${filter==='keluar'?'on':''}" onclick="currentSubState.nasTxFilter='keluar'; renderContent()">Keluar</button>
+      </div>`:''}
+
+      ${groups.length?groups.map(g=>`
+        <div class="n2-month">${g.label}</div>
+        <div class="n2-card">
+          ${g.items.map(t=>{
+            const plus = txIsPlus(t);
+            return `
+            <div class="n2-row">
+              <div class="r-ic ${plus?'in':'out'}">${plus?ICONS.down:ICONS.up}</div>
+              <div class="r-main">
+                <div class="r-t">${_nasTxLabel(t)}${txIsTransferTipe(t)?` <span class="n2-badge mut" style="font-size:8.5px;padding:2px 6px;vertical-align:middle;">${txBadgeLabel(t)}</span>`:''}</div>
+                <div class="r-s">${fmtDateShort(t.tanggal)}${t.keterangan?' &middot; '+t.keterangan:''}</div>
+              </div>
+              <div class="r-right">
+                <div class="r-amt ${plus?'plus':'minus'}">${plus?'+':'-'}${rupiah(t.jumlah)}</div>
+                ${t.saldoSetelah!=null?`<div class="r-after">Saldo ${rupiah(t.saldoSetelah)}</div>`:''}
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+      `).join(''):`
+        <div class="n2-empty">
+          <div class="ic">🧾</div>
+          <div class="t">${allTx.length?'Tidak ada transaksi pada filter ini':'Belum ada transaksi'}</div>
+          <div class="d">${allTx.length?'Pilih filter "Semua" untuk melihat seluruh riwayat.':'Transaksi pada buku ini akan muncul di sini.'}</div>
+        </div>`}
+
+      <div class="n2-note">Setoran dan penarikan dilakukan melalui koordinator kelompok Anda.</div>
     </div>
-    <div class="hint" style="text-align:center;margin-top:14px;">Setoran dan penarikan dilakukan melalui koordinator kelompok Anda.</div>
   `;
 }
 
@@ -11940,42 +12300,137 @@ function renderNasPembiayaan(user){
   list = [...list.filter(p=>p.status!=='lunas'), ...list.filter(p=>p.status==='lunas')];
   if(!list.length){
     return `
-      <div class="page-title">Pembiayaan<span class="sub">${user.nama}</span></div>
-      <div class="empty-state"><div class="ic">📄</div><div class="t">Belum ada pembiayaan</div><div class="d">Hubungi koordinator kelompok untuk mengajukan pembiayaan.</div></div>
+      <div class="n2-page">
+        <div class="n2-hello">
+          <div class="txt"><div class="hi">Pembiayaan</div><h1>${user.nama}</h1></div>
+          <button class="n2-avatar" onclick="go('profil_saya')" aria-label="Buka profil">${_nasInitials(user.nama)}</button>
+        </div>
+        <div class="n2-empty">
+          <div class="ic">📄</div>
+          <div class="t">Belum ada pembiayaan</div>
+          <div class="d">Pengajuan pembiayaan dilakukan melalui koordinator kelompok Anda.</div>
+        </div>
+      </div>
     `;
   }
+  const aktif = list.filter(p=>p.statusPengajuan==='approved' && p.status!=='lunas');
+  const totalSisa = aktif.reduce((s,p)=>s+Math.max(totalKewOf(p)-totalDibayarOf(p),0),0);
+  const totalAngsuran = aktif.reduce((s,p)=>s+(Number(p.angsuranPerBulan)||0),0);
+  const hide = !!currentSubState.nasHideSaldo;
+  const eye = hide
+    ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 10.6a2.4 2.4 0 0 0 3.4 3.4"/><path d="M9.4 5.3A10.4 10.4 0 0 1 12 5c5 0 8.7 4.1 9.7 7-.3.9-.9 2-1.8 3.1"/><path d="M6.1 6.9C4.1 8.3 2.8 10.3 2.3 12c1 2.9 4.7 7 9.7 7 1.3 0 2.5-.3 3.6-.7"/></svg>'
+    : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2.3 12S6 5 12 5s9.7 7 9.7 7-3.7 7-9.7 7-9.7-7-9.7-7Z"/><circle cx="12" cy="12" r="2.7"/></svg>';
   return `
-    <div style="position:sticky;top:var(--header-h,76px);z-index:6;background:var(--bg);padding:2px 0 4px;margin-bottom:10px;">
-    <div class="page-title" style="margin:0 0 10px;">Pembiayaan<span class="sub">${user.nama}</span></div>
-    </div>
-    ${list.map(p=>{
-      const riw = Array.isArray(p.riwayatAngsuran) ? p.riwayatAngsuran : [];
-      const totalKew = totalKewOf(p);
-      const totalDibayar = riw.reduce((a,x)=>a+x.jumlah,0);
-      const sisaTagihan = Math.max(totalKew - totalDibayar, 0);
-      return `
-      <div class="card">
-        <div class="flex-between" style="margin-bottom:10px;">
-          <div><div style="font-weight:700;font-size:16px;">${rupiah(p.jumlahPinjaman)}${akadBadge(p)}</div><div class="hint">Mulai ${fmtDateShort(p.mulai)}</div></div>
-          <span class="badge ${pembBadge(p).cls}">${pembBadge(p).label}</span>
+    <div class="n2-page">
+      <div class="n2-hello">
+        <div class="txt">
+          <div class="hi">Pembiayaan</div>
+          <h1>${user.nama}</h1>
+          <div class="date">${aktif.length} berjalan &middot; ${list.length} total</div>
         </div>
-        <div class="bar-row"><div class="lbl"><span>Progres angsuran</span><span>${p.tenor-p.sisaAngsuran}/${p.tenor}</span></div><div class="bar-track"><div class="bar-fill" style="width:${((p.tenor-p.sisaAngsuran)/p.tenor*100).toFixed(0)}%"></div></div></div>
-        <div class="portfolio-grid" style="grid-template-columns:1fr 1fr;margin-top:12px;margin-bottom:0;">
-          <div class="portfolio-box"><div class="v">${rupiah(p.angsuranPerBulan)}</div><div class="l">Per bulan</div></div>
-          <div class="portfolio-box"><div class="v">${rupiah(sisaTagihan)}</div><div class="l">Sisa tagihan</div></div>
-        </div>
-        ${riw.length ? `
-          <div class="section-label">Riwayat angsuran</div>
-          ${riw.map(a=>`
-            <div class="tx-list-item">
-              <div class="tx-ic out">${ICONS.up}</div>
-              <div class="tx-info"><div class="t">Angsuran ke-${a.angsuranKe}</div><div class="s">${fmtDateShort(a.tanggal)}</div></div>
-              <div class="tx-amt minus">-${rupiah(a.jumlah)}</div>
-            </div>
-          `).join('')}
-        ` : ''}
+        <button class="n2-avatar" onclick="go('profil_saya')" title="Buka profil" aria-label="Buka profil ${user.nama}">${_nasInitials(user.nama)}</button>
       </div>
-    `;}).join('')}
+
+      ${aktif.length?`
+      <div class="n2-hero">
+        <div class="top">
+          <div style="min-width:0;">
+            <div class="lbl">Sisa pembiayaan</div>
+            <div class="amt">${hide?'Rp •••••••':rupiah(totalSisa)}</div>
+            <div class="sub">${aktif.length} akad berjalan &middot; angsuran ${rupiah(totalAngsuran)}/bulan</div>
+          </div>
+          <button class="n2-eye" onclick="currentSubState.nasHideSaldo=!currentSubState.nasHideSaldo; renderContent()" aria-label="${hide?'Tampilkan nominal':'Sembunyikan nominal'}">${eye}</button>
+        </div>
+      </div>`:''}
+
+      <div class="n2-sec"><h2>Daftar pembiayaan</h2></div>
+
+      ${list.map(p=>{
+        const riw = (Array.isArray(p.riwayatAngsuran) ? p.riwayatAngsuran : []).slice().sort((a,b)=>new Date(b.tanggal)-new Date(a.tanggal));
+        const totalKew = totalKewOf(p);
+        const totalDibayar = totalDibayarOf(p);
+        const sisaTagihan = Math.max(totalKew - totalDibayar, 0);
+        const tenor = Number(p.tenor)||0;
+        let sisaAngsuran = Number(p.sisaAngsuran);
+        if(!isFinite(sisaAngsuran)) sisaAngsuran = Math.max(0, tenor-riw.length);
+        const paid = tenor ? Math.max(0, Math.min(tenor, tenor-sisaAngsuran)) : riw.length;
+        const pct = tenor ? Math.max(0, Math.min(100, paid/tenor*100)) : 0;
+        const isLunas = p.status==='lunas';
+        const isPending = p.statusPengajuan==='pending';
+        const isRejected = p.statusPengajuan==='rejected';
+        const due = _nasNextDue(p);
+        const badge = pembBadge(p);
+        const badgeCls = isLunas?'ok':isPending?'warn':isRejected?'red':'gold';
+        const akad = nomorAkadOf(p);
+        return `
+        <div class="n2-pcard ${isLunas?'lunas':''}">
+          <div class="n2-phead">
+            <div class="l">
+              <div class="n2-pamt">${rupiah(p.jumlahPinjaman)}</div>
+              <div class="n2-pmeta">Mulai ${fmtDateShort(p.mulai)}${tenor?' &middot; '+tenor+' bulan':''}</div>
+            </div>
+            <span class="n2-badge ${badgeCls}">${badge.label}</span>
+          </div>
+          ${akad?`<div class="n2-akad"><span style="font-size:9.5px;font-weight:800;letter-spacing:.8px;color:var(--n2-mut);margin-right:5px;">AKAD</span>${akadBadge(p)}</div>`:''}
+
+          ${(p.statusPengajuan==='approved')?`
+          <div class="n2-bar"><i style="width:${pct.toFixed(1)}%"></i></div>
+          <div class="n2-barlbl"><span>Angsuran ${paid}/${tenor||'-'}</span><span>${pct.toFixed(0)}%</span></div>
+          `:''}
+
+          <div class="n2-grid">
+            <div class="n2-box">
+              <div class="v">${rupiah(p.angsuranPerBulan)}</div>
+              <div class="l">Angsuran / bulan</div>
+            </div>
+            <div class="n2-box">
+              <div class="v">${rupiah(sisaTagihan)}</div>
+              <div class="l">Sisa tagihan</div>
+            </div>
+            ${isLunas?`
+            <div class="n2-box full">
+              <div class="v">Lunas${riw[0]?' &middot; '+fmtDateShort(riw[0].tanggal):''}</div>
+              <div class="l">Total dibayar ${rupiah(totalDibayar)}</div>
+            </div>` : due?`
+            <div class="n2-box full">
+              <div class="v">${_nasTgl(due)}</div>
+              <div class="l">Perkiraan jatuh tempo angsuran berikutnya</div>
+            </div>`:''}
+          </div>
+
+          ${isPending?`<div class="n2-note" style="text-align:left;padding:10px 2px 0;">Pengajuan sedang menunggu persetujuan admin.</div>`:''}
+          ${isRejected?`<div class="n2-note" style="text-align:left;padding:10px 2px 0;">Pengajuan belum disetujui. Silakan hubungi koordinator.</div>`:''}
+
+          ${(p.statusPengajuan==='approved' && !isLunas)?`
+          <div class="n2-pactions">
+            <button class="n2-btn primary" onclick="openBayarSPModal()">${ICONS.finance} Bayar dari tabungan</button>
+          </div>`:''}
+
+          ${riw.length?`
+          <details class="n2-fold">
+            <summary>
+              <span>Riwayat angsuran</span>
+              <span class="cnt">${riw.length}×</span>
+              <span class="arw">${_nasChevron()}</span>
+            </summary>
+            <div class="inner">
+              ${riw.map(a=>`
+                <div class="n2-row no-border" style="padding-left:0;padding-right:0;">
+                  <div class="r-ic out">${ICONS.up}</div>
+                  <div class="r-main">
+                    <div class="r-t">Angsuran ke-${a.angsuranKe}</div>
+                    <div class="r-s">${fmtDateShort(a.tanggal)}${a.keterangan?' &middot; '+a.keterangan:''}</div>
+                  </div>
+                  <div class="r-right"><div class="r-amt minus">-${rupiah(a.jumlah)}</div></div>
+                </div>
+              `).join('')}
+            </div>
+          </details>`:`<div class="n2-note" style="text-align:left;padding:10px 2px 0;">Belum ada angsuran tercatat.</div>`}
+        </div>`;
+      }).join('')}
+
+      <div class="n2-note">Pembayaran angsuran dapat dilakukan melalui koordinator atau dari saldo tabungan.</div>
+    </div>
   `;
 }
 
