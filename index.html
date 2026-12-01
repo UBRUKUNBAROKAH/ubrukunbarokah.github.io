@@ -2203,10 +2203,22 @@ function logsForSync(){
     return s;
   });
 }
-function addLog(aksi, detail){
+function fmtWaktuLog(v){
+  const d = new Date(v);
+  if(isNaN(d.getTime())) return String(v||'-');
+  return d.toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})+' WIB';
+}
+function addLog(aksi, detail, waktuTransaksi){
   const s = getSession();
+  const dicatat = nowISO();
+  // Untuk transaksi yang bertanggal berbeda dari waktu input, sertakan kedua
+  // waktu di detail agar ikut tampil di LOG dan pesan Telegram.
+  let isiDetail = String(detail||'');
+  if(waktuTransaksi){
+    isiDetail += ' | Transaksi: '+fmtWaktuLog(waktuTransaksi)+' | Dicatat: '+fmtWaktuLog(dicatat);
+  }
   const entry = {
-    id:uid('log'), waktu:nowISO(), oleh: s? s.userId : 'system', peran: s? s.role : '-', aksi, detail,
+    id:uid('log'), waktu:dicatat, oleh: s? s.userId : 'system', peran: s? s.role : '-', aksi, detail:isiDetail,
     telegramStatus: TG_LOG_SKIP_AKSI.indexOf(aksi) !== -1 ? 'skipped' : 'pending',
     telegramSentAt: null, telegramError: null, telegramAttempts: 0
   };
@@ -2678,7 +2690,7 @@ function doSetor(userId, jenisId, jumlah, keterangan, tglIso){
   const s = getSession();
   DB.tabunganTx.push({id:uid('tx'), userId, jenisId, tipe:'setor', jumlah, saldoSetelah:acc.saldo, tanggal: tglIso || nowISO(), oleh:s.userId, keterangan: keterangan||'Setoran tunai'});
   persist();
-  addLog('Setor tabungan', userById(userId).nama + ' - ' + jenisName(jenisId) + ' - ' + rupiah(jumlah));
+  addLog('Setor tabungan', userById(userId).nama + ' - ' + jenisName(jenisId) + ' - ' + rupiah(jumlah), tglIso);
 }
 function doSetorKoordinator(userId, jenisId, jumlah, keterangan, tglIso){
   const s = getSession();
@@ -2726,9 +2738,9 @@ async function confirmSetoran(setoranId){
   }
   persist();
   if(st.jenis==='angsuran'){
-    addLog('Terima angsuran dari koordinator', rupiah(st.jumlah)+' - '+userById(st.userId).nama+' (Angsuran ke-...)');
+    addLog('Terima angsuran dari koordinator', rupiah(st.jumlah)+' - '+userById(st.userId).nama+' (Angsuran ke-...)', st.tanggal);
   } else {
-    addLog('Terima setoran dari koordinator', rupiah(st.jumlah)+' - '+userById(st.userId).nama+' ('+jenisName(st.jenisId)+')');
+    addLog('Terima setoran dari koordinator', rupiah(st.jumlah)+' - '+userById(st.userId).nama+' ('+jenisName(st.jenisId)+')', st.tanggal);
   }
   const jenisNama = st.jenis==='angsuran' ? 'Angsuran Pembiayaan' : jenisName(st.jenisId);
   notifUserWA(st.userId, waHeader('SETORAN TELAH DIKONFIRMASI')
@@ -2749,7 +2761,7 @@ function doTarik(userId, jenisId, jumlah, keterangan, tglIso){
   const s = getSession();
   DB.tabunganTx.push({id:uid('tx'), userId, jenisId, tipe:'tarik', jumlah, saldoSetelah:acc.saldo, tanggal: tglIso || nowISO(), oleh:s.userId, keterangan: keterangan||'Penarikan tunai'});
   persist();
-  addLog('Tarik tabungan', userById(userId).nama + ' - ' + jenisName(jenisId) + ' - ' + rupiah(jumlah));
+  addLog('Tarik tabungan', userById(userId).nama + ' - ' + jenisName(jenisId) + ' - ' + rupiah(jumlah), tglIso);
   return {ok:true};
 }
 /* =========================================================
@@ -2980,7 +2992,7 @@ function prosesTransfer(srcUserId, srcJenisId, dstUserId, dstJenisId, jumlah, ke
   DB.tabunganTx.push({id:uid('tx'), userId:srcUserId, jenisId:srcJenisId, tipe:'transfer_keluar', jumlah, saldoSetelah:srcAcc.saldo, tanggal:tgl, oleh:s.userId, keterangan: 'Transfer ke ' + dstNama + ' (' + jenisName(dstJenisId) + ')' + (ket?' - '+ket:'')});
   DB.tabunganTx.push({id:uid('tx'), userId:dstUserId, jenisId:dstJenisId, tipe:'transfer_masuk', jumlah, saldoSetelah:dstAcc.saldo, tanggal:tgl, oleh:s.userId, keterangan: 'Transfer dari ' + srcNama + ' (' + jenisName(srcJenisId) + ')' + (ket?' - '+ket:'')});
   persist();
-  addLog('Transfer tabungan', srcNama + ' (' + jenisName(srcJenisId) + ') &rarr; ' + dstNama + ' (' + jenisName(dstJenisId) + ') - ' + rupiah(jumlah) + (ket?' ('+ket+')':''));
+  addLog('Transfer tabungan', srcNama + ' (' + jenisName(srcJenisId) + ') &rarr; ' + dstNama + ' (' + jenisName(dstJenisId) + ') - ' + rupiah(jumlah) + (ket?' ('+ket+')':''), tgl);
   notifUserWA(srcUserId, waHeader('TRANSFER KELUAR')
     + waAnggotaInfo(userById(srcUserId))
     + '\nKe : ' + dstNama + ' (' + jenisName(dstJenisId) + ')'
@@ -3110,15 +3122,16 @@ async function prosesBayarSP(userId, pembId, srcJenis, jumlah, ket){
     dana: JSON.parse(JSON.stringify(DB.koperasi.aturKeuangan.dana||{}))
   };
   srcAcc.saldo -= jumlah;
-  DB.tabunganTx.push({id:uid('tx'), userId, jenisId:srcJenis, tipe:'bayar_sp', jumlah, saldoSetelah:srcAcc.saldo, tanggal:nowISO(), oleh:s.userId, keterangan: 'Bayar angsuran ke-' + angsuranKe + ' pembiayaan (Akad ' + (nomorAkadOf(p)||'-') + ')' + (ket ? ' - ' + ket : '')});
-  const r = doBayarAngsuran(pembId, s.userId, jumlah, nowISO());
+  const tglBayar = nowISO();
+  DB.tabunganTx.push({id:uid('tx'), userId, jenisId:srcJenis, tipe:'bayar_sp', jumlah, saldoSetelah:srcAcc.saldo, tanggal:tglBayar, oleh:s.userId, keterangan: 'Bayar angsuran ke-' + angsuranKe + ' pembiayaan (Akad ' + (nomorAkadOf(p)||'-') + ')' + (ket ? ' - ' + ket : '')});
+  const r = doBayarAngsuran(pembId, s.userId, jumlah, tglBayar);
   if(!r.ok){
     srcAcc.saldo = srcSaldo0;
     DB.tabunganTx.length = txLen0;
     toast(r.msg);
     return;
   }
-  addLog('Bayar pembiayaan dari tabungan', userById(userId).nama + ' - ' + jenisName(srcJenis) + ' - ' + rupiah(jumlah) + ' (angsuran ke-' + angsuranKe + ')');
+  addLog('Bayar pembiayaan dari tabungan', userById(userId).nama + ' - ' + jenisName(srcJenis) + ' - ' + rupiah(jumlah) + ' (angsuran ke-' + angsuranKe + ')', tglBayar);
   // Bayar dari tabungan wajib ada copy ke admin. Jalur bukan-admin sudah dikirim
   // doBayarAngsuran (Pemberitahuan Angsuran), jadi khusus admin yang ditambah di sini.
   if(s && s.role==='admin'){
@@ -3418,7 +3431,7 @@ function simpanKoreksiAngsuran(pembId, angsuranId){
   });
   const r = rekomputasiPembiayaan(p);
   persist();
-  addLog('Koreksi angsuran', pembUser(p).nama + ' - AKAD ' + (nomorAkadOf(p)||'-') + ' - ' + lama + ' → ' + rupiah(jumlah) + ' @ ' + String(a.tanggal).slice(0,10));
+  addLog('Koreksi angsuran', pembUser(p).nama + ' - AKAD ' + (nomorAkadOf(p)||'-') + ' - ' + lama + ' → ' + rupiah(jumlah) + ' @ ' + String(a.tanggal).slice(0,10), a.tanggal);
   closeModal();
   bigSuccess('Angsuran dikoreksi');
   renderContent();
@@ -3452,7 +3465,7 @@ function hapusAngsuranProses(pembId, angsuranId){
   batalkanAlokasiShu(p);
   const r = rekomputasiPembiayaan(p);
   persist();
-  addLog('Hapus angsuran', pembUser(p).nama + ' - AKAD ' + (nomorAkadOf(p)||'-') + ' - ' + rupiah(a.jumlah) + ' tanggal ' + String(a.tanggal||'').slice(0,10) + ' | sisa tagihan ' + rupiah(r.sisaTagihan));
+  addLog('Hapus angsuran', pembUser(p).nama + ' - AKAD ' + (nomorAkadOf(p)||'-') + ' - ' + rupiah(a.jumlah) + ' tanggal ' + String(a.tanggal||'').slice(0,10) + ' | sisa tagihan ' + rupiah(r.sisaTagihan), a.tanggal);
   bigSuccess('Angsuran dihapus');
   renderContent();
   if(hapusSetoran) toast('Record setoran terkait ikut dihapus (' + hapusSetoran + ')');
@@ -3717,7 +3730,7 @@ function doBayarAngsuran(pembId, oleh, jumlah, tanggal){
     });
   }
   persist();
-  addLog('Bayar angsuran', pembUser(p).nama + ' - Akad ' + (nomorAkadOf(p)||'-') + ' - Angsuran ke-'+angsuranKe+' - '+rupiah(jumlah));
+  addLog('Bayar angsuran', pembUser(p).nama + ' - Akad ' + (nomorAkadOf(p)||'-') + ' - Angsuran ke-'+angsuranKe+' - '+rupiah(jumlah), tgl);
   const sisaPokok = Math.max(0, p.jumlahPinjaman - p.riwayatAngsuran.reduce((s,a)=>s+a.jumlah,0));
   const tglBayarTxt = new Date(tgl).toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'});
   if(isAdmin){
