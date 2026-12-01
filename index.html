@@ -2208,12 +2208,28 @@ function fmtWaktuLog(v){
   if(isNaN(d.getTime())) return String(v||'-');
   return d.toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})+' WIB';
 }
+// Label kategori dipakai sebagai hashtag di LOG dan pesan Telegram, supaya
+// pesan bisa dicari cepat misalnya #PEMBIAYAAN / #TABUNGAN / #SAHAM.
+const KATEGORI_LOG = [
+  { tag:'PEMBIAYAAN', re:/angsuran|pembiayaan|pengajuan|akad|diskon|lunas|piutang/i },
+  { tag:'TABUNGAN',   re:/tabungan|setor|tarik|transfer|rekening/i },
+  { tag:'SAHAM',      re:/saham|shu|bagi hasil|sertifikat|pemupukan/i },
+  { tag:'ANGGOTA',    re:/anggota|pengguna|akun|profil|kelompok|nonaktif|aktifkan/i },
+  { tag:'SURAT_SP',   re:/surat|\bsp\b|bermasalah/i },
+  { tag:'IMPORT',     re:/import/i },
+  { tag:'PENGATURAN', re:/pengaturan|atur|keuangan|iklan/i }
+];
+function kategoriLogOf(aksi){
+  const a = String(aksi||'');
+  const k = KATEGORI_LOG.find(function(x){ return x.re.test(a); });
+  return k ? k.tag : 'LAINNYA';
+}
 function addLog(aksi, detail, waktuTransaksi){
   const s = getSession();
   const dicatat = nowISO();
   // Untuk transaksi yang bertanggal berbeda dari waktu input, sertakan kedua
   // waktu di detail agar ikut tampil di LOG dan pesan Telegram.
-  let isiDetail = String(detail||'');
+  let isiDetail = '#'+kategoriLogOf(aksi)+' '+String(detail||'');
   if(waktuTransaksi){
     isiDetail += ' | Transaksi: '+fmtWaktuLog(waktuTransaksi)+' | Dicatat: '+fmtWaktuLog(dicatat);
   }
