@@ -9887,13 +9887,24 @@ function renderAdminSuratSP(user){
     ` : ''}
     ${ (_activeTab==='piutang' && _sspSrc==='bermasalah') ? (()=>{
 
-      const bm = suratSPBermasalah();
+      const bmAll = suratSPBermasalah();
+      const bmQ = String(currentSubState.bmQ||'').toLowerCase().trim();
+      const bm = bmQ ? bmAll.filter(d=>{
+        const tahun = (d.pembId.match(/^bm-(\d+)/)||[])[1]||'';
+        return [d.nama, d.alamat, d.nomorAkad, tahun].some(v=>String(v||'').toLowerCase().includes(bmQ));
+      }) : bmAll;
       const totPokok = bm.reduce((t,d)=>t+d.pokok,0);
       const totSisa = bm.reduce((t,d)=>t+(d.sisaSekarang!=null?d.sisaSekarang:d.sisaKewajiban),0);
       const totJumlah = bm.reduce((t,d)=>t+d.jumlah,0);
       const totDiangsur = bm.reduce((t,d)=>t+d.sudahDiangsur+(d.dibayarBaru||0),0);
       const lunasJml = bm.filter(d=>d.lunas).length;
       return `
+      <div class="search-box no-print" style="margin-bottom:12px;">
+        ${ICONS.search}
+        <input id="ssp-bm-cari" placeholder="Cari nama / wilayah / no. akad / tahun..." value="${escapeHtml(currentSubState.bmQ||'')}" oninput="currentSubState.bmQ=this.value;renderContent()">
+        ${currentSubState.bmQ ? `<button type="button" onclick="delete currentSubState.bmQ;renderContent()" title="Hapus pencarian" aria-label="Hapus pencarian" style="border:none;background:transparent;color:var(--muted);font-size:16px;line-height:1;cursor:pointer;padding:2px 4px;">✕</button>` : ''}
+      </div>
+      ${bmQ ? `<div class="hint no-print" style="margin:-6px 0 12px;">Menampilkan <b>${bm.length}</b> dari <b>${bmAll.length}</b> kartu untuk pencarian &ldquo;${escapeHtml(currentSubState.bmQ)}&rdquo;.</div>` : ''}
       <div style="margin-bottom:12px;" class="no-print"><button class="btn btn-primary" onclick="suratSPOpenPilih()">✍️ Pilih & Buat Surat${selectedCount?(' ('+selectedCount+')'):''}</button></div>
       <div class="card" style="padding:14px;margin-bottom:14px;">
         <div style="font-size:14px;font-weight:700;margin-bottom:12px;">Ringkasan Pembiayaan Bermasalah</div>
@@ -9911,7 +9922,7 @@ function renderAdminSuratSP(user){
           <table class="ssp-table">
             <thead><tr><th style="position:sticky;top:0;background:var(--bg);z-index:2;">Nama</th><th>Wilayah</th><th>Tahun</th><th>Pokok</th><th>Margin</th><th>Total</th><th>Sisa</th><th>Jatuh Tempo</th><th></th></tr></thead>
             <tbody>
-              ${bm.map(d=>`<tr class="${d.lunas?'bm-row-lunas':''}">
+              ${bm.length ? bm.map(d=>`<tr class="${d.lunas?'bm-row-lunas':''}">
                 <td><a style="cursor:pointer;color:var(--primary);text-decoration:underline;" onclick="go('admin_spbermasalah_detail',{pembId:'${d.pembId}'})"><b>${escapeHtml(d.nama)}</b></a><br><span style="color:var(--muted);font-size:11px;">Akad: ${escapeHtml(d.nomorAkad)}</span></td>
                 <td>${escapeHtml(d.alamat)}</td>
                 <td>${escapeHtml((d.pembId.match(/^bm-(\d+)/)||[])[1]||'')}</td>
@@ -9924,7 +9935,7 @@ function renderAdminSuratSP(user){
                   <button class="btn btn-outline btn-compact no-print" onclick="suratSPBuatSatu('${d.pembId}')">✉️ Surat</button>
                   ${d.lunas?'':`<button class="btn btn-gold btn-compact no-print" style="margin-left:4px;" onclick="suratSPBayarAngsuran('${d.pembId}','bermasalah')">💵 Bayar Angsuran</button>`}
                 </td>
-              </tr>`).join('')}
+              </tr>`).join('') : `<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:22px 10px;">${bmQ ? 'Tidak ada kartu yang cocok dengan pencarian.' : 'Belum ada data pembiayaan bermasalah. Muat data lama di atas.'}</td></tr>`}
             </tbody>
           </table>
         </div>
