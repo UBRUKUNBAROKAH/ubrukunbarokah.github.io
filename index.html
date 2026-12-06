@@ -1023,7 +1023,7 @@ a.linklike{color:var(--primary);font-size:12.5px;font-weight:700;text-decoration
         <span class="login-footer-link" onclick="toast('Hubungi koordinator atau admin koperasi Anda')">Lupa kata sandi?</span>
         <span class="login-footer-link" onclick="bukaBantuanLogin()">Bantuan login</span>
       </div>
-      <div class="login-footer-note">© <span id="login-year"></span> · Aplikasi Koperasi Digital · <span id="login-build">v106</span></div>
+      <div class="login-footer-note">© <span id="login-year"></span> · Aplikasi Koperasi Digital · <span id="login-build">v107</span></div>
     </div>
   </div>
 
@@ -1078,7 +1078,7 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_
 const WA_FN_URL = SUPABASE_URL + '/functions/v1/wa-notif';
 const TG_LOG_FN_URL = SUPABASE_URL + '/functions/v1/log-notif';
 // Login/logout hanya mengganggu grup log — tidak dikirim.
-const TG_LOG_SKIP_AKSI = ['Masuk aplikasi', 'Keluar aplikasi'];
+const TG_LOG_SKIP_AKSI = ['Masuk aplikasi', 'Keluar aplikasi', 'Gagal masuk aplikasi'];
 let SUPABASE_ENABLED = true;
 
 const TABLES = {
@@ -1150,7 +1150,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v106';
+const APP_BUILD = 'v107';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -2563,6 +2563,7 @@ async function handleLogin(){
       }
     }
     if(DB_LOAD_ERROR || !Array.isArray(DB.users) || !DB.users.length){
+      catatGagalLogin(username, 'data akun gagal dimuat dari server');
       tampilErrorLogin('Tidak dapat memuat data akun dari server. Periksa koneksi internet HP ini, lalu tekan "Coba lagi".', true);
       return;
     }
@@ -2571,12 +2572,15 @@ async function handleLogin(){
       && u.username.toLowerCase()===username.toLowerCase()
       && (u.password===password || u.password===passwordRaw));
     if(!user){
+      const namaAda = (DB.users||[]).some(u=>u.username && u.username.toLowerCase()===username.toLowerCase());
+      catatGagalLogin(username, namaAda ? 'kata sandi tidak cocok' : 'nama pengguna tidak ditemukan');
       errBox.textContent = 'Nama pengguna atau kata sandi salah.';
       errBox.style.display = 'block';
       errBox.insertAdjacentHTML('beforeend', '<div style="margin-top:6px;font-size:12px;font-weight:600;">Masih gagal? Ketuk "Bantuan login" di bawah untuk memeriksa nama pengguna.</div>');
       return;
     }
   if(user.status==='nonaktif'){
+    catatGagalLogin(username, 'akun berstatus nonaktif');
     tampilErrorLogin('Akun ini telah dinonaktifkan. Hubungi administrator.', false);
     return;
   }
@@ -2598,6 +2602,16 @@ async function handleLogin(){
 // Ini penyebab klasik "login gagal di HP ini, tapi berhasil di HP lain".
 function normalisasiInput(v){
   return String(v==null ? '' : v).replace(/\u00a0/g,' ').trim();
+}
+// Catat percobaan login yang gagal supaya admin bisa memeriksa dari menu Log
+// Aktivitas tanpa harus memegang HP koordinator. Tidak dikirim ke Telegram
+// (sudah masuk TG_LOG_SKIP_AKSI) agar grup notifikasi tidak banjir.
+function catatGagalLogin(username, alasan){
+  try{
+    const ua = (navigator.userAgent||'').slice(0,110) || '-';
+    const layar = (window.screen && window.screen.width) ? (window.screen.width + 'x' + window.screen.height) : '-';
+    addLog('Gagal masuk aplikasi', 'Percobaan masuk gagal — pengguna: "' + (username||'-') + '" — sebab: ' + alasan + ' — perangkat: ' + ua + ' — layar: ' + layar);
+  }catch(e){ console.warn('Gagal mencatat percobaan login:', e); }
 }
 // Muat data dengan batas waktu supaya tombol Masuk tidak berputar selamanya
 // saat sinyal menggantung (mis. terhubung WiFi tanpa internet).
