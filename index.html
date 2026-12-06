@@ -211,6 +211,7 @@ input,select{font-family:inherit;}
   text-align:center; font-size:11.5px; color:var(--muted);
   text-decoration:underline; text-underline-offset:2px; cursor:pointer;
 }
+.login-footer-links{display:flex;justify-content:center;flex-wrap:wrap;gap:6px 18px;margin-top:-4px;}
 .login-footer-note{
   text-align:center; font-size:11px; color:var(--muted); margin-top:2px;
 }
@@ -309,7 +310,13 @@ input,select{font-family:inherit;}
   .tabungan-actions > .icon-btn-sm{width:26px!important;height:26px!important;}
 }
 .ic-primary{background:var(--primary-soft);color:var(--primary);}
-.login-error{background:var(--danger-soft);color:var(--danger);font-size:13px;padding:10px 12px;border-radius:10px;display:none;}
+.login-error{background:var(--danger-soft);color:var(--danger);font-size:13px;padding:10px 12px;border-radius:10px;display:none;line-height:1.5;}
+.login-error-actions{display:none;gap:8px;margin-top:-6px;}
+.login-error-actions .login-mini-btn{
+  flex:1 1 0;min-width:0;padding:9px 10px;border:1px solid var(--border);border-radius:999px;
+  background:var(--surface);color:var(--primary);font-size:12px;font-weight:700;cursor:pointer;
+}
+.login-error-actions .login-mini-btn:active{transform:translateY(1px);}
 .demo-box{background:var(--primary-soft);border-radius:var(--radius-sm);padding:12px 14px;font-size:11.5px;color:var(--primary);line-height:1.6;}
 .demo-box b{font-family:'IBM Plex Mono',monospace;}
 
@@ -996,20 +1003,27 @@ a.linklike{color:var(--primary);font-size:12.5px;font-weight:700;text-decoration
         <p>Masuk untuk mengelola tabungan dan pembiayaan Anda</p>
       </div>
       <div class="login-error" id="login-error"></div>
+      <div class="login-error-actions" id="login-error-actions">
+        <button type="button" class="login-mini-btn" onclick="cobaLagiLogin()">Coba lagi</button>
+        <button type="button" class="login-mini-btn" onclick="paksaMuatUlang()">Muat ulang aplikasi</button>
+      </div>
       <div class="field-pill">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
-        <input type="text" id="login-username" placeholder="Nama pengguna" autocomplete="username">
+        <input type="text" id="login-username" placeholder="Nama pengguna" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next">
       </div>
       <div class="field-pill">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="9.5" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
-        <input type="password" id="login-password" placeholder="Kata sandi" autocomplete="current-password">
+        <input type="password" id="login-password" placeholder="Kata sandi" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go">
         <button type="button" class="field-toggle" id="login-pw-toggle" onclick="togglePasswordVisibility()" title="Tampilkan/sembunyikan kata sandi">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 12S5 5 12 5s10.5 7 10.5 7-3.5 7-10.5 7S1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>
         </button>
       </div>
       <button class="btn-pill" id="login-submit-btn" onclick="handleLogin()">Masuk</button>
-      <div class="login-footer-link" onclick="toast('Hubungi koordinator atau admin koperasi Anda')">Lupa kata sandi?</div>
-      <div class="login-footer-note">© <span id="login-year"></span> · Aplikasi Koperasi Digital</div>
+      <div class="login-footer-links">
+        <span class="login-footer-link" onclick="toast('Hubungi koordinator atau admin koperasi Anda')">Lupa kata sandi?</span>
+        <span class="login-footer-link" onclick="bukaBantuanLogin()">Bantuan login</span>
+      </div>
+      <div class="login-footer-note">© <span id="login-year"></span> · Aplikasi Koperasi Digital · <span id="login-build">v106</span></div>
     </div>
   </div>
 
@@ -1134,6 +1148,9 @@ const NAV_ICONS = {
    DATABASE (Supabase)
 ========================================================= */
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
+// Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
+// kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
+const APP_BUILD = 'v106';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -1506,6 +1523,10 @@ function toSnake(obj) {
 ========================================================= */
 let DB = {}; // Global DB object (mirrors localStorage structure)
 let DB_LOADED = false;
+// Alasan terakhir gagal memuat data dari server (null = tidak ada masalah).
+// Dipakai halaman login supaya pesan "sandi salah" tidak muncul saat HP-nya
+// sebenarnya tidak bisa menghubungi server (sinyal jelek, DNS diblokir, dsb.).
+let DB_LOAD_ERROR = null;
 let TABUNGAN_NONAKTIF_COL = false; // apakah tabel tabungan_accounts sudah punya kolom nonaktif
 let PEMBIAYAAN_DISKON_COLS = false; // apakah tabel pembiayaan sudah punya kolom diskon_*
 let PEMBIAYAAN_STATUS_COLS = false; // apakah tabel pembiayaan sudah punya kolom status_manual
@@ -1775,6 +1796,7 @@ async function initSupabaseDB() {
     }catch(e){ console.error('Rekonsiliasi saldo gagal:', e); }
 
     DB_LOADED = true;
+    DB_LOAD_ERROR = null;
     checkTabunganNonaktifCol();
     checkPembiayaanDiskonCols();
     checkPembiayaanStatusCols();
@@ -1827,6 +1849,7 @@ async function initSupabaseDB() {
     
   } catch (err) {
     console.error('Gagal load dari Supabase:', err);
+    DB_LOAD_ERROR = err;
     throw err;
   }
 }
@@ -2357,7 +2380,19 @@ function fixAngsuranHantuV81(){
 
 async function boot() {
   applyDisplayWidth();
-  await initSupabaseDB();
+  try{
+    await initSupabaseDB();
+  }catch(e){
+    // Data tidak bisa dimuat (mis. sinyal HP buruk). Tetap tampilkan halaman
+    // login dengan pesan yang jelas, jangan layar kosong / berputar.
+    console.error('Gagal memuat data saat aplikasi dibuka:', e);
+    DB_LOAD_ERROR = e;
+    clearSession();
+    document.getElementById('login-screen').style.display='flex';
+    document.getElementById('app-screen').style.display='none';
+    tampilErrorLogin('Tidak dapat memuat data dari server. Periksa koneksi internet HP ini, lalu tekan "Coba lagi".', true);
+    return;
+  }
   fixAngsuranHantuV81();
   mulaiSyncTelegram();
   applyKoperasiBranding();
@@ -2505,38 +2540,138 @@ async function handleLogin(){
   const submitBtn = document.getElementById('login-submit-btn');
   submitBtn.classList.add('btn-loading');
   submitBtn.disabled = true;
+  tampilkanAksiLogin(false);
   try{
-    const username = document.getElementById('login-username').value.trim();
-    const password = document.getElementById('login-password').value;
+    const username = normalisasiInput(document.getElementById('login-username').value);
+    const passwordRaw = document.getElementById('login-password').value;
+    const password = normalisasiInput(passwordRaw);
     const errBox = document.getElementById('login-error');
-    if(!DB || !Array.isArray(DB.users)){
-      console.warn('DB tidak valid saat login, mencoba memuat ulang DB');
-      await loadDB();
+    if(!username || !password){
+      tampilErrorLogin('Nama pengguna dan kata sandi wajib diisi.', false);
+      return;
     }
-    const user = (DB.users||[]).find(u=>u.username && u.username.toLowerCase()===username.toLowerCase() && u.password===password);
+
+    // Data akun selalu diambil dari server. Kalau muat data gagal (sinyal lemah,
+    // DNS diblokir, kuota habis), jangan tampilkan "sandi salah" — beri pesan
+    // yang benar dan tombol coba lagi / muat ulang.
+    if(!DB_LOADED || DB_LOAD_ERROR || !Array.isArray(DB.users) || !DB.users.length){
+      try{
+        await muatDBDenganBatasWaktu(20000);
+      }catch(e){
+        console.warn('Muat data saat login gagal:', e);
+        DB_LOAD_ERROR = e;
+      }
+    }
+    if(DB_LOAD_ERROR || !Array.isArray(DB.users) || !DB.users.length){
+      tampilErrorLogin('Tidak dapat memuat data akun dari server. Periksa koneksi internet HP ini, lalu tekan "Coba lagi".', true);
+      return;
+    }
+
+    const user = (DB.users||[]).find(u=>u.username
+      && u.username.toLowerCase()===username.toLowerCase()
+      && (u.password===password || u.password===passwordRaw));
     if(!user){
       errBox.textContent = 'Nama pengguna atau kata sandi salah.';
       errBox.style.display = 'block';
+      errBox.insertAdjacentHTML('beforeend', '<div style="margin-top:6px;font-size:12px;font-weight:600;">Masih gagal? Ketuk "Bantuan login" di bawah untuk memeriksa nama pengguna.</div>');
       return;
     }
   if(user.status==='nonaktif'){
-    errBox.textContent = 'Akun ini telah dinonaktifkan. Hubungi administrator.';
-    errBox.style.display = 'block';
+    tampilErrorLogin('Akun ini telah dinonaktifkan. Hubungi administrator.', false);
     return;
   }
   errBox.style.display = 'none';
+  errBox.textContent = '';
     setSession(user);
     addLog('Masuk aplikasi', user.nama + ' (' + user.role + ') masuk ke aplikasi');
     boot();
   }catch(err){
     console.error('Error saat proses login:', err);
-    const errBox = document.getElementById('login-error');
-    errBox.textContent = 'Terjadi kesalahan saat login. Cek konsol untuk detail.';
-    errBox.style.display = 'block';
+    tampilErrorLogin('Terjadi kesalahan saat login. Tekan "Muat ulang aplikasi" di bawah, lalu coba lagi.', true);
   }finally{
     submitBtn.classList.remove('btn-loading');
     submitBtn.disabled = false;
   }
+}
+
+// Bersihkan spasi tak terlihat (NBSP dari keyboard/autofill) dan spasi di ujung.
+// Ini penyebab klasik "login gagal di HP ini, tapi berhasil di HP lain".
+function normalisasiInput(v){
+  return String(v==null ? '' : v).replace(/\u00a0/g,' ').trim();
+}
+// Muat data dengan batas waktu supaya tombol Masuk tidak berputar selamanya
+// saat sinyal menggantung (mis. terhubung WiFi tanpa internet).
+function muatDBDenganBatasWaktu(ms){
+  let t = null;
+  return Promise.race([
+    loadDB(),
+    new Promise((_, reject)=>{
+      t = setTimeout(()=>reject(new Error('Waktu memuat data habis (jaringan lambat)')), ms || 20000);
+    })
+  ]).finally(()=>{ if(t) clearTimeout(t); });
+}
+function tampilErrorLogin(msg, tampilkanTombol){
+  const errBox = document.getElementById('login-error');
+  if(!errBox) return;
+  errBox.textContent = msg;
+  errBox.style.display = 'block';
+  tampilkanAksiLogin(!!tampilkanTombol);
+}
+function tampilkanAksiLogin(tampil){
+  const row = document.getElementById('login-error-actions');
+  if(row) row.style.display = tampil ? 'flex' : 'none';
+}
+function cobaLagiLogin(){
+  tampilkanAksiLogin(false);
+  handleLogin();
+}
+// Hapus cache + service worker lama lalu muat ulang. Dipakai kalau HP masih
+// memakai versi aplikasi lama yang tersimpan di cache.
+async function paksaMuatUlang(){
+  try{
+    if('caches' in window){
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k=>caches.delete(k)));
+    }
+  }catch(e){}
+  try{
+    if(navigator.serviceWorker && navigator.serviceWorker.getRegistrations){
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r=>r.unregister()));
+    }
+  }catch(e){}
+  location.reload();
+}
+// Diagnosa mandiri di halaman login: versi aplikasi, koneksi, data akun, dan
+// apakah nama pengguna yang diketik benar-benar terdaftar.
+async function bukaBantuanLogin(){
+  const username = normalisasiInput((document.getElementById('login-username')||{}).value||'');
+  const baris = ['BANTUAN LOGIN', ''];
+  baris.push('Versi aplikasi: ' + APP_BUILD);
+  baris.push('Koneksi: ' + (navigator.onLine ? 'online' : 'offline'));
+  if(!DB_LOADED || DB_LOAD_ERROR){
+    try{ await muatDBDenganBatasWaktu(15000); }catch(e){ DB_LOAD_ERROR = e; }
+  }
+  baris.push('Muat data dari server: ' + (DB_LOAD_ERROR ? 'GAGAL' : (DB_LOADED ? 'berhasil' : 'belum')));
+  if(DB_LOAD_ERROR) baris.push('Pesan teknis: ' + (DB_LOAD_ERROR.message || String(DB_LOAD_ERROR)));
+  baris.push('Jumlah akun terbaca: ' + ((DB.users||[]).length));
+  if(username){
+    const u = (DB.users||[]).find(x=>x.username && x.username.toLowerCase()===username.toLowerCase());
+    baris.push('Nama pengguna diketik: "' + username + '"');
+    baris.push('Akun ditemukan: ' + (u ? 'YA' : 'TIDAK'));
+    if(u){
+      baris.push('Peran: ' + (u.role||'-'));
+      baris.push('Status akun: ' + (u.status||'aktif'));
+    }
+  }else{
+    baris.push('Nama pengguna: (belum diketik)');
+  }
+  baris.push('Jam HP: ' + new Date().toLocaleString('id-ID'));
+  baris.push('');
+  baris.push('Kalau "Muat data" GAGAL: masalahnya koneksi HP, bukan akun.');
+  baris.push('Kalau akun TIDAK ditemukan: periksa ejaan nama pengguna.');
+  baris.push('Kalau akun YA & aktif tapi tetap gagal: periksa huruf besar/kecil kata sandi.');
+  alert(baris.join('\n'));
 }
 function togglePasswordVisibility(){
   const input = document.getElementById('login-password');
@@ -12832,6 +12967,8 @@ if ('serviceWorker' in navigator) {
 
 const loginYearEl = document.getElementById('login-year');
 if(loginYearEl) loginYearEl.textContent = new Date().getFullYear();
+const loginBuildEl = document.getElementById('login-build');
+if(loginBuildEl) loginBuildEl.textContent = APP_BUILD;
 const copyYearEl = document.getElementById('copy-year');
 if(copyYearEl) copyYearEl.textContent = new Date().getFullYear();
 ['login-username','login-password'].forEach(id=>{

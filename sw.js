@@ -1,4 +1,4 @@
-const CACHE = 'rukun-barokah-v105';
+const CACHE = 'rukun-barokah-v106';
 
 // App shell yang di-cache saat install.
 // Pastikan semua file ini benar-benar ada di root repo.
