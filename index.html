@@ -1150,7 +1150,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v110';
+const APP_BUILD = 'v111';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -5877,17 +5877,21 @@ function renderPembiayaanDetailPage(pembId, backPage){
   const isActive = p.statusPengajuan==='approved' && p.status!=='lunas';
   const _isAdminDet = backPage==='admin_pembiayaan';
   const _sisaSebelumDiskon = Math.max(0, totalKewAwal - totalDibayar);
+  // Nominal utama: sisa kewajiban untuk akad yang sudah disetujui,
+  // sedangkan pengajuan yang belum ACC tetap menampilkan pokok pinjaman.
+  const _topIsSisa = p.statusPengajuan==='approved';
   return `
     <div style="position:sticky;top:var(--header-h,76px);z-index:6;background:var(--bg);padding:2px 0 4px;margin-bottom:10px;">
     <div class="page-title" style="margin:0 0 10px;"><span style="display:flex;align-items:center;gap:8px;"><button class="icon-btn" style="background:var(--primary-soft);color:var(--primary);" onclick="go('${backPage}')">${ICONS.chevronLeft}</button>Detail Pembiayaan</span></div>
     <div class="card balance-card">
       <div class="label">${nas.nama}${akadBadge(p)}</div>
-      <div class="amount" style="font-size:24px;">${rupiah(p.jumlahPinjaman)}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:2px;">${_topIsSisa?'Sisa kewajiban':'Pokok pinjaman'}</div>
+      <div class="amount" style="font-size:24px;">${rupiah(_topIsSisa?sisaTagihan:p.jumlahPinjaman)}</div>
       <div class="rekening">AKAD ${nomorAkadOf(p)||'-'} &middot; ${p.tenor} bulan &middot; keuntungan ${rupiah(marginNominalOf(p))} &middot; ${rupiah(p.angsuranPerBulan)}/bln</div>
     </div>
     <div class="stat-grid" style="margin-bottom:0;grid-template-columns:1fr 1fr;">
       <div class="stat-box"><div class="n mono" style="font-size:14px;">${rupiah(totalKew)}</div><div class="l">Total kewajiban${diskon>0?' (setelah diskon)':''}</div></div>
-      <div class="stat-box"><div class="n mono" style="font-size:14px;">${rupiah(sisaTagihan)}</div><div class="l">Sisa tagihan</div></div>
+      <div class="stat-box"><div class="n mono" style="font-size:14px;">${rupiah(_topIsSisa?p.jumlahPinjaman:sisaTagihan)}</div><div class="l">${_topIsSisa?'Pokok pinjaman':'Sisa tagihan'}</div></div>
       ${diskon>0 ? `<div class="stat-box"><div class="n mono" style="font-size:14px;">${rupiah(totalKewAwal)}</div><div class="l">Total sesuai akad</div></div><div class="stat-box" style="box-shadow:inset 0 0 0 2px var(--gold);"><div class="n mono" style="font-size:14px;color:var(--gold);">-${rupiah(diskon)}</div><div class="l">Diskon pelunasan</div></div>` : ''}
     </div>
     </div>
