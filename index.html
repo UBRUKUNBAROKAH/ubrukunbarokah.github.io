@@ -1150,7 +1150,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v109';
+const APP_BUILD = 'v110';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -1559,6 +1559,39 @@ function setStatusManualMap(p, status){
   if(Object.keys(DB.koperasi.info.statusManualPembiayaan).length===0) delete DB.koperasi.info.statusManualPembiayaan;
 }
 
+// Koreksi data satu kali (migrasi). Hanya dijalankan bila nilai LAMA masih
+// ada, sehingga transaksi baru yang sah tidak pernah tertimpa -- termasuk bila
+// perangkat lain yang masih membuka versi lama mengirim ulang data lamanya.
+const MIGRASI_TABUNGAN = [
+  { txId:'tx_mt6rxorj2dwh943', tarikTxId:'tx_lqebxyb', accId:'acc_mt6rxorjm5yy942',
+    dariImport:1736057, keImport:1673077, dariSaldoTarik:66057, keSaldoTarik:3077 }
+];
+function terapkanMigrasiTabungan(){
+  const out = { tx:[], accounts:[] };
+  (MIGRASI_TABUNGAN||[]).forEach(m=>{
+    const t = (DB.tabunganTx||[]).find(x=>x.id===m.txId);
+    if(!t || Number(t.jumlah)!==m.dariImport) return; // sudah dikoreksi
+    t.jumlah = m.keImport;
+    t.saldoSetelah = m.keImport;
+    t.keterangan = 'Import data awal (sesuai buku tabungan)';
+    out.tx.push(toSnake(t));
+    const tw = (DB.tabunganTx||[]).find(x=>x.id===m.tarikTxId);
+    if(tw && Number(tw.saldoSetelah ?? tw.saldo_setelah)===m.dariSaldoTarik){
+      tw.saldoSetelah = m.keSaldoTarik;
+      out.tx.push(toSnake(tw));
+    }
+    const a = (DB.tabunganAccounts||[]).find(x=>x.id===m.accId);
+    if(a){
+      // hitung ulang dari seluruh riwayat agar transaksi setelah koreksi tetap dihitung
+      const rows = (DB.tabunganTx||[]).filter(t =>
+        (t.userId ?? t.user_id) === a.userId && (t.jenisId ?? t.jenis_id) === a.jenisId);
+      a.saldo = rows.reduce((s,t)=> s + (txIsPlus(t) ? (Number(t.jumlah)||0) : -(Number(t.jumlah)||0)), 0);
+      out.accounts.push(toSnake({ id:a.id, saldo:a.saldo }));
+    }
+  });
+  return out;
+}
+
 // Saldo rekening wajib cocok dengan riwayat transaksinya.
 // - Bila saldo KURANG dari riwayat (mis. baris riwayat gagal tersinkron), naikkan.
 // - Bila saldo LEBIH dari riwayat karena penarikan tidak ikut menurunkan saldo
@@ -1799,6 +1832,17 @@ async function initSupabaseDB() {
 
     // Rekonsiliasi saldo dari riwayat transaksi (perbaiki yang kena bug sinkron)
     try{
+      const mig = terapkanMigrasiTabungan();
+      if(mig.tx.length){
+        supabaseClient.from(TABLES.tabungan_tx).upsert(mig.tx, { onConflict: 'id' }).then(r=>{
+          if(r.error) console.error('Migrasi tabungan push error:', r.error);
+        }).catch(e=> console.error('Migrasi tabungan push exception:', e));
+      }
+      if(mig.accounts.length){
+        supabaseClient.from(TABLES.tabungan_accounts).upsert(mig.accounts, { onConflict: 'id' }).then(r=>{
+          if(r.error) console.error('Migrasi saldo push error:', r.error);
+        }).catch(e=> console.error('Migrasi saldo push exception:', e));
+      }
       const healedSaldo = rekonsiliasiSaldoTabungan();
       if(healedSaldo.length){
         supabaseClient.from(TABLES.tabungan_accounts).upsert(healedSaldo, { onConflict: 'id' }).then(r=>{
