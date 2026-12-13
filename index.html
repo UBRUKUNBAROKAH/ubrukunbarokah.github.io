@@ -1150,7 +1150,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v108';
+const APP_BUILD = 'v109';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -1559,10 +1559,13 @@ function setStatusManualMap(p, status){
   if(Object.keys(DB.koperasi.info.statusManualPembiayaan).length===0) delete DB.koperasi.info.statusManualPembiayaan;
 }
 
-// Saldo rekening wajib cocok dengan riwayat transaksinya. Perbaiki otomatis
-// bila saldo KURANG dari riwayat (mis. penarikan/setoran yang baris riwayatnya
-// gagal tersinkron). ASUPAN AMAN: hanya menaikkan, tidak pernah menurunkan
-// saldo, dan tidak pernah menghasilkan saldo negatif.
+// Saldo rekening wajib cocok dengan riwayat transaksinya.
+// - Bila saldo KURANG dari riwayat (mis. baris riwayat gagal tersinkron), naikkan.
+// - Bila saldo LEBIH dari riwayat karena penarikan tidak ikut menurunkan saldo
+//   (bug sinkron antar-perangkat), turunkan. Penurunan hanya dilakukan bila
+//   transaksi pengurangan TERAKHIR memang mencatat saldo akhir yang sama dengan
+//   hasil riwayat, sehingga saldo sah yang riwayatnya belum lengkap tidak ikut
+//   berubah. Tidak pernah menghasilkan saldo negatif.
 function rekonsiliasiSaldoTabungan(){
   const changed = [];
   (DB.tabunganAccounts||[]).forEach(acc => {
@@ -1572,10 +1575,19 @@ function rekonsiliasiSaldoTabungan(){
     if(!rows.length) return;
     const cur = Number(acc.saldo)||0;
     const ledgerSum = rows.reduce((s,t)=> s + (txIsPlus(t) ? (Number(t.jumlah)||0) : -(Number(t.jumlah)||0)), 0);
-    if(ledgerSum > cur && ledgerSum >= 0){
+    if(ledgerSum === cur || ledgerSum < 0) return;
+    const set = () => {
       acc.saldo = ledgerSum;
       changed.push(toSnake({ id: acc.id, saldo: acc.saldo }));
-    }
+    };
+    if(ledgerSum > cur){ set(); return; } // saldo tertinggal
+    // saldo lebih besar dari riwayat: pastikan ini saldo basi, bukan saldo sah
+    const minus = rows
+      .filter(t => !txIsPlus(t))
+      .sort((a,b)=> String(a.tanggal||a.createdAt||'').localeCompare(String(b.tanggal||b.createdAt||'')));
+    const last = minus[minus.length-1];
+    const lastSaldo = last ? Number(last.saldoSetelah ?? last.saldo_setelah) : NaN;
+    if(minus.length && Number.isFinite(lastSaldo) && lastSaldo === ledgerSum) set();
   });
   return changed;
 }
