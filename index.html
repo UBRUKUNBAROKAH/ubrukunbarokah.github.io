@@ -4148,17 +4148,57 @@ function totalHutangKoor(koorId){
 function adminsList(){
   return (DB.users||[]).filter(u=>u.role==='admin');
 }
+function _kasAdminHitungDariCatatan(){
+  // Hitung otomatis dari catatan aplikasi (transaksi yang mencatat admin pelakunya).
+  // Transaksi lama tanpa "oleh" masuk ke sisa (admin default) agar total tetap cocok neraca.
+  const admins = (DB.users||[]).filter(u=>u.role==='admin');
+  const saldo = {};
+  admins.forEach(u=>saldo[u.id]=0);
+  const adminIds = new Set(admins.map(u=>u.id));
+  (DB.tabunganTx||[]).forEach(t=>{
+    const o = t.oleh;
+    if(!o || !adminIds.has(o)) return;
+    const j = Number(t.jumlah)||0;
+    if(t.tipe==='setor' || t.tipe==='transfer_masuk') saldo[o]+=j;
+    else if(t.tipe==='tarik' || t.tipe==='transfer_keluar' || t.tipe==='bayar_sp') saldo[o]-=j;
+  });
+  (DB.pembiayaan||[]).forEach(p=>{
+    (p.riwayatAngsuran||[]).forEach(a=>{
+      const o = a.oleh;
+      if(o && adminIds.has(o)) saldo[o] += (Number(a.jumlah)||0);
+    });
+    const o = p.disetujuiOleh;
+    if(o && adminIds.has(o) && p.statusPengajuan==='approved'){
+      saldo[o] -= (Number(p.jumlahPinjaman)||0);
+    }
+  });
+  (DB.setoran||[]).forEach(s=>{
+    const o = s.dikonfirmasiOleh;
+    if(o && adminIds.has(o) && s.status==='sudah_di_admin'){
+      saldo[o] += (Number(s.jumlah)||0);
+    }
+  });
+  // sisanya (transaksi lama tanpa admin) masukkan ke admin default agar total = kas admin neraca
+  const n = computeNeraca();
+  const totKoor = (DB.users||[]).filter(u=>u.role==='koordinator').reduce((s,u)=>s+kasKoordinator(u.id),0);
+  const kasAdminNeraca = n.kas - totKoor;
+  const totalTercatat = admins.reduce((s,u)=>s+(Number(saldo[u.id])||0),0);
+  const sisa = kasAdminNeraca - totalTercatat;
+  const def = admins.find(u=>u.id==='u_admin') || admins[0];
+  if(def) saldo[def.id] = (Number(saldo[def.id])||0) + sisa;
+  return {aktif:true, saldo, mutasi:[], otomatis:true, sumber:'catatan_aplikasi'};
+}
 function kasAdminData(){
-  if(!DB.koperasi) return {saldo:{}, mutasi:[], aktif:false};
+  if(!DB.koperasi) return _kasAdminHitungDariCatatan();
   if(!DB.koperasi.info) DB.koperasi.info = {};
   const k = DB.koperasi.info.kasAdmin;
-  if(!k || typeof k !== 'object') return {saldo:{}, mutasi:[], aktif:false};
+  if(!k || typeof k !== 'object' || !k.aktif) return _kasAdminHitungDariCatatan();
   if(!k.saldo || typeof k.saldo !== 'object') k.saldo = {};
   if(!Array.isArray(k.mutasi)) k.mutasi = [];
   return k;
 }
 function kasAdminAktif(){
-  return !!(DB.koperasi && DB.koperasi.info && DB.koperasi.info.kasAdmin && DB.koperasi.info.kasAdmin.aktif);
+  return true; // selalu aktif: pakai data manual jika ada, kalau tidak otomatis dari catatan
 }
 function totalKasAdminTercatat(){
   if(!kasAdminAktif()) return 0;
@@ -4166,13 +4206,17 @@ function totalKasAdminTercatat(){
   return adminsList().reduce((s,u)=>s+(Number(d.saldo[u.id])||0),0);
 }
 function kasAdminDelta(adminId, delta, ket, jenis){
-  if(!adminId || !delta || !kasAdminAktif()) return;
+  // Hanya catat delta jika mode manual aktif. Mode otomatis dihitung ulang dari catatan transaksi.
+  if(!adminId || !delta) return;
+  const stored = DB.koperasi && DB.koperasi.info && DB.koperasi.info.kasAdmin;
+  if(!stored || !stored.aktif || stored.otomatis) return;
   const u = (DB.users||[]).find(x=>x.id===adminId);
   if(!u || u.role!=='admin') return;
-  const d = kasAdminData();
-  d.saldo[adminId] = (Number(d.saldo[adminId])||0) + Number(delta);
-  d.mutasi.unshift({id:uid('ka'), waktu:nowISO(), adminId, delta:Number(delta), jenis:jenis||'transaksi', ket:ket||''});
-  if(d.mutasi.length>200) d.mutasi.length = 200;
+  stored.saldo = stored.saldo && typeof stored.saldo==='object' ? stored.saldo : {};
+  if(!Array.isArray(stored.mutasi)) stored.mutasi = [];
+  stored.saldo[adminId] = (Number(stored.saldo[adminId])||0) + Number(delta);
+  stored.mutasi.unshift({id:uid('ka'), waktu:nowISO(), adminId, delta:Number(delta), jenis:jenis||'transaksi', ket:ket||''});
+  if(stored.mutasi.length>200) stored.mutasi.length = 200;
 }
 function kasAdminSetup(saldoMap){
   if(!DB.koperasi.info) DB.koperasi.info = {};
@@ -5052,94 +5096,29 @@ function renderAdminKas(user){
     </div>
 
     <div class="section-label">Uang dibawa admin</div>
-    ${!kasAktif ? kartuPemegang(
-      'Kas Admin / Kantor',
-      'Dipegang admin',
-      kasAdmin,
-      'Belum dipisahkan per admin &middot; klik tombol di bawah untuk mengatur uang yang dipegang masing-masing admin.',
-      ICONS.wallet,
-      {bg:'var(--primary-soft)', fg:'var(--primary)'},
-      `<button class="btn btn-primary btn-sm" style="width:100%;margin-top:10px;" onclick="openAturKasAdminModal()">Pisahkan kas per admin (${admins.length} admin)</button>
-       <div class="hint" style="margin:8px 0 0;font-size:11px;">Transaksi lama belum mencatat admin pelakunya, jadi saldo awal diisi manual sesuai uang yang benar-benar dipegang. Setelah itu transaksi baru tercatat otomatis.</div>`
-    ) : `
-      ${admDgnSaldo.map(u=>{
-        const jml = Number(admSaldo[u.id])||0;
-        const terakhir = (kd.mutasi||[]).find(m=>m.adminId===u.id);
-        const sub = terakhir ? ('Terakhir: '+(terakhir.ket||terakhir.jenis)+' · '+(terakhir.delta>0?'+':'')+rupiah(terakhir.delta)+' · '+fmtDateShort(terakhir.waktu)) : 'Belum ada mutasi sejak saldo diatur';
+    ${(()=>{
+      const urut = ['u_ps6nr0f','u_cy1b6ol'];
+      const tampil = urut.map(id=>admins.find(u=>u.id===id)).filter(Boolean);
+      const lain = admins.filter(u=>!urut.includes(u.id));
+      const renderAdminCard = (u)=> {
+        const jml = Number((kasAdminData().saldo||{})[u.id])||0;
         return kartuPemegang(
           u.nama || u.username || 'Admin',
-          'Admin'+(u.username?' · '+u.username:''),
+          'Admin',
           jml,
-          sub,
+          'Dihitung otomatis dari catatan transaksi aplikasi',
           ICONS.wallet,
           jml>=0 ? {bg:'var(--primary-soft)', fg:'var(--primary)'} : {bg:'var(--danger-soft)', fg:'var(--danger)'}
         );
-      }).join('')}
-      ${admDgnSaldo.length===0 ? kartuPemegang(
-        'Kas Admin / Kantor','Dipegang admin',0,'Semua admin bersaldo Rp0 menurut catatan kas per admin.',ICONS.wallet,{bg:'var(--primary-soft)',fg:'var(--primary)'}
-      ) : ''}
-      ${admTanpaSaldo.length ? `
-        <div class="card" style="padding:12px 16px;margin-bottom:10px;background:var(--bg);">
-          <div style="display:flex;align-items:center;gap:10px;">
-            <div class="row-ic" style="background:var(--border);color:var(--muted);flex-shrink:0;">${ICONS.users}</div>
-            <div style="flex:1;min-width:0;">
-              <div style="font-size:13px;font-weight:700;">${admTanpaSaldo.length} admin lain</div>
-              <div class="sub" style="font-size:11px;">Saldo Rp0 &middot; ${admTanpaSaldo.map(u=>(u.nama||u.username||'-')).join(', ')}</div>
-            </div>
-          </div>
-        </div>` : ''}
-      ${Math.abs(selisihAdmin) >= 1 ? `
-        <div class="card" style="padding:12px 16px;margin-bottom:10px;border:1px solid var(--danger);background:var(--danger-soft);">
-          <div style="font-size:12px;font-weight:700;color:var(--danger);">Selisih dengan total kas admin: ${rupiah(selisihAdmin)}</div>
-          <div class="sub" style="font-size:11px;margin-top:3px;">Total tercatat per admin ${rupiah(admTotalCat)}, total kas admin menurut neraca ${rupiah(kasAdmin)}. Sesuaikan saldo bila ada transaksi lama atau koreksi.</div>
-        </div>` : ''}
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
-        <button class="btn btn-outline btn-sm" onclick="openAturKasAdminModal()">Atur / sesuaikan saldo</button>
-        <button class="btn btn-outline btn-sm" onclick="openPindahKasAdminModal()">Pindah kas antar admin</button>
-      </div>
-      ${mutasiAdmin.length ? `
-      <div class="section-label" style="margin-top:4px;">Mutasi kas admin terakhir</div>
-      <div class="card" style="padding:4px 16px;margin-bottom:12px;">
-        ${mutasiAdmin.map(m=>{
-          const u = userById(m.adminId);
-          const pos = Number(m.delta) >= 0;
-          return `<div class="list-row" style="padding:8px 0;align-items:center;">
-            <div class="info">
-              <div class="title" style="font-size:13px;">${u.nama || u.username || 'Admin'} &middot; ${m.ket || m.jenis || 'Mutasi'}</div>
-              <div class="sub">${m.waktu ? fmtDateShort(m.waktu) : '-'}</div>
-            </div>
-            <div class="mono" style="font-weight:700;font-size:13px;color:${pos?'var(--ok)':'var(--danger)'};">${pos?'+':''}${rupiah(m.delta)}</div>
-          </div>`;
-        }).join('')}
-      </div>` : ''}
-    `}
-
-    <!-- Admin spesifik: Ery lalu Supriyana -->
-    ${adminsTertampil.length > 0 ? `
-      <div style="display:flex;gap:12px;margin-bottom:12px;">
-        ${adminsTertampil.map(u=> kartuPemegang(
-          u.nama || u.username || 'Admin',
-          'Admin'+(u.username?' · '+u.username:''),
-          Number(admSaldo[u.id])||0,
-          (kd.mutasi||[]).find(m=>m.adminId===u.id) ? ('Terakhir: '+( (kd.mutasi||[]).find(m=>m.adminId===u.id).ket||(kd.mutasi||[]).find(m=>m.adminId===u.id).jenis)+' · '+rupiah((kd.mutasi||[]).find(m=>m.adminId===u.id).delta)+' · '+fmtDateShort((kd.mutasi||[]).find(m=>m.adminId===u.id).waktu)) : 'Belum ada mutasi sejak saldo diatur',
-          ICONS.wallet,
-          Number(admSaldo[u.id])||0 >= 0 ? {bg:'var(--primary-soft)', fg:'var(--primary)'} : {bg:'var(--danger-soft)', fg:'var(--danger)'}
-        )).join('')}
-      </div>
-    ` : ''}
-
-    ${sisanyaAdmin.length > 0 ? `
-      <div style="margin-bottom:12px;">
-        ${sisanyaAdmin.map(u=> kartuPemegang(
-          u.nama || u.username || 'Admin',
-          'Admin'+(u.username?' · '+u.username:''),
-          Number(admSaldo[u.id])||0,
-          'Lainnya',
-          ICONS.wallet,
-          Number(admSaldo[u.id])||0 >= 0 ? {bg:'var(--primary-soft)', fg:'var(--primary)'} : {bg:'var(--danger-soft)', fg:'var(--danger)'}
-        )).join('')}
-      </div>
-    ` : ''}
+      };
+      return `
+        ${tampil.map(renderAdminCard).join('')}
+        ${lain.filter(u=> (Number((kasAdminData().saldo||{})[u.id])||0) !== 0).map(renderAdminCard).join('')}
+      `;
+    })()}
+    <div style="margin:4px 0 14px;">
+      <button class="btn btn-outline btn-sm" style="width:100%;" onclick="openAturKasAdminModal()">Atur / sesuaikan saldo manual</button>
+    </div>
 
     ${koorAktif.map(r=>{
       const nama = (r.koor && r.koor.nama && r.koor.nama!=='-') ? r.koor.nama : (userById(r.koor.id).nama||'-');
