@@ -3008,7 +3008,7 @@ async function handleLogin(){
   errBox.style.display = 'none';
   errBox.textContent = '';
     setSession(user);
-    addLog('Masuk aplikasi', user.nama + ' (' + user.role + ') masuk ke aplikasi');
+    // skip catat log masuk aplikasi (hanya untuk memenuhi kuota log, aktivitas harian tidak ikut simpan ke DB)
     boot();
   }catch(err){
     console.error('Error saat proses login:', err);
@@ -3115,7 +3115,7 @@ function togglePasswordVisibility(){
 }
 function handleLogout(){
   const u = currentUser();
-  if(u) addLog('Keluar aplikasi', u.nama + ' keluar dari aplikasi');
+  // skip catat log keluar aplikasi (hanya untuk memenuhi kuota log, aktivitas harian tidak ikut simpan ke DB)
   clearSession();
   document.getElementById('login-username').value='';
   document.getElementById('login-password').value='';
@@ -5023,6 +5023,11 @@ function renderAdminKas(user){
       ${aksi||''}
     </div>`;
 
+  // Urutan admin yang diinginkan: Ery pertama, Supriyana kedua, sisanya di belakang
+  const adminUrutan = ['u_ps6nr0f', 'u_cy1b6ol']; // Ery, Supriyana
+  const adminsTertampil = admins.filter(u => adminUrutan.includes(u.id));
+  const sisanyaAdmin = admins.filter(u => !adminUrutan.includes(u.id));
+
   return `
     <div class="page-title" style="display:block;">Lokasi Uang<span class="sub">Uang tunai koperasi sekarang dipegang siapa</span></div>
 
@@ -5032,19 +5037,21 @@ function renderAdminKas(user){
       ${n.kas<0 ? `<div style="margin-top:8px;font-size:11.5px;color:#F0B4A4;">Kas minus — cek piutang/pembiayaan yang belum tercatat.</div>` : ''}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;">
         <div style="background:rgba(255,255,255,.08);border-radius:14px;padding:11px 12px;">
-          <div style="font-size:10px;letter-spacing:.5px;text-transform:uppercase;color:#C9BBAA;">Di admin / kantor</div>
-          <div class="mono" style="font-size:15px;font-weight:700;margin-top:4px;color:${kasAdmin<0?'#F0B4A4':'#fff'};">${rupiah(kasAdmin)}</div>
+          <div style="font-size:10px;letter-spacing:.5px;text-transform:uppercase;color:#C9BBAA;">Selisih</div>
+          ${kasAktif
+            ? `<div class="mono" style="font-size:15px;font-weight:700;margin-top:4px;color:${Math.abs(selisihAdmin)<1?'#fff':'#F0B4A4'};">${Math.abs(selisihAdmin)<1?'Sesuai':rupiah(selisihAdmin)}</div>`
+            : `<div style="font-size:12px;font-weight:600;margin-top:4px;color:#E6D8C6;">Belum dipisah</div>`}
         </div>
         <div style="background:rgba(255,255,255,.08);border-radius:14px;padding:11px 12px;">
-          <div style="font-size:10px;letter-spacing:.5px;text-transform:uppercase;color:#C9BBAA;">Di koordinator</div>
-          <div class="mono" style="font-size:15px;font-weight:700;margin-top:4px;">${rupiah(totalKasKoor)}</div>
-          <div style="font-size:10px;color:#C9BBAA;margin-top:1px;">${jumlahPegangKas} orang memegang${jumlahPending?(' &middot; '+jumlahPending+' setoran belum disetor'):''}</div>
+          <div style="font-size:10px;letter-spacing:.5px;text-transform:uppercase;color:#C9BBAA;">Kas admin (neraca)</div>
+          <div class="mono" style="font-size:15px;font-weight:700;margin-top:4px;color:${kasAdmin<0?'#F0B4A4':'#fff'};">${rupiah(kasAdmin)}</div>
         </div>
       </div>
-      ${totalHutang>0 ? `<div style="margin-top:12px;padding:9px 12px;border-radius:12px;background:rgba(196,86,46,.22);font-size:11.5px;color:#F3D3C6;">Admin masih berhutang <b>${rupiah(totalHutang)}</b> ke koordinator (kas yang ditalangi koordinator).</div>` : ''}
+      ${kasAktif && Math.abs(selisihAdmin)>=1 ? `<div style="margin-top:10px;padding:9px 12px;border-radius:12px;background:rgba(196,86,46,.22);font-size:11px;color:#F3D3C6;">Catatan per admin ${rupiah(admTotalCat)}, kas admin menurut neraca ${rupiah(kasAdmin)}.</div>` : ''}
+      ${totalHutang>0 ? `<div style="margin-top:10px;padding:9px 12px;border-radius:12px;background:rgba(196,86,46,.22);font-size:11.5px;color:#F3D3C6;">Admin masih berhutang <b>${rupiah(totalHutang)}</b> ke koordinator.</div>` : ''}
     </div>
 
-    <div class="section-label">Dipegang siapa</div>
+    <div class="section-label">Uang dibawa admin</div>
     ${!kasAktif ? kartuPemegang(
       'Kas Admin / Kantor',
       'Dipegang admin',
@@ -5106,6 +5113,34 @@ function renderAdminKas(user){
         }).join('')}
       </div>` : ''}
     `}
+
+    <!-- Admin spesifik: Ery lalu Supriyana -->
+    ${adminsTertampil.length > 0 ? `
+      <div style="display:flex;gap:12px;margin-bottom:12px;">
+        ${adminsTertampil.map(u=> kartuPemegang(
+          u.nama || u.username || 'Admin',
+          'Admin'+(u.username?' · '+u.username:''),
+          Number(admSaldo[u.id])||0,
+          (kd.mutasi||[]).find(m=>m.adminId===u.id) ? ('Terakhir: '+( (kd.mutasi||[]).find(m=>m.adminId===u.id).ket||(kd.mutasi||[]).find(m=>m.adminId===u.id).jenis)+' · '+rupiah((kd.mutasi||[]).find(m=>m.adminId===u.id).delta)+' · '+fmtDateShort((kd.mutasi||[]).find(m=>m.adminId===u.id).waktu)) : 'Belum ada mutasi sejak saldo diatur',
+          ICONS.wallet,
+          Number(admSaldo[u.id])||0 >= 0 ? {bg:'var(--primary-soft)', fg:'var(--primary)'} : {bg:'var(--danger-soft)', fg:'var(--danger)'}
+        )).join('')}
+      </div>
+    ` : ''}
+
+    ${sisanyaAdmin.length > 0 ? `
+      <div style="margin-bottom:12px;">
+        ${sisanyaAdmin.map(u=> kartuPemegang(
+          u.nama || u.username || 'Admin',
+          'Admin'+(u.username?' · '+u.username:''),
+          Number(admSaldo[u.id])||0,
+          'Lainnya',
+          ICONS.wallet,
+          Number(admSaldo[u.id])||0 >= 0 ? {bg:'var(--primary-soft)', fg:'var(--primary)'} : {bg:'var(--danger-soft)', fg:'var(--danger)'}
+        )).join('')}
+      </div>
+    ` : ''}
+
     ${koorAktif.map(r=>{
       const nama = (r.koor && r.koor.nama && r.koor.nama!=='-') ? r.koor.nama : (userById(r.koor.id).nama||'-');
       const sub = r.sisaKas>0
