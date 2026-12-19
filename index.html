@@ -5120,11 +5120,12 @@ function renderAdminKas(user){
       <button class="btn btn-outline btn-sm" style="width:100%;" onclick="openAturKasAdminModal()">Atur / sesuaikan saldo manual</button>
     </div>
 
-    ${koorAktif.map(r=>{
+    <div class="section-label">Uang dibawa koordinator</div>
+    ${koorData.map(r=>{
       const nama = (r.koor && r.koor.nama && r.koor.nama!=='-') ? r.koor.nama : (userById(r.koor.id).nama||'-');
       const sub = r.sisaKas>0
         ? `${r.pendingItems.length} setoran belum disetor &middot; ${r.dipakaiTarik>0?('sudah dipakai tarik '+rupiah(r.dipakaiTarik)):'belum ada penarikan'}`
-        : 'Tidak memegang uang &middot; admin berhutang ke koordinator ini';
+        : (r.totalHutang>0 ? 'Tidak memegang uang &middot; admin berhutang ke koordinator ini' : 'Tidak memegang uang');
       const aksi = `
         ${r.pendingItems.length ? `<button class="btn btn-primary btn-sm" style="width:100%;margin-top:10px;" onclick="detailKoorDanaModal('${r.koor.id}')">Rincian &amp; terima setoran (${rupiah(r.sisaKas)})</button>` : ''}
         ${r.totalHutang>0 ? `<div style="margin-top:10px;padding:9px 12px;border-radius:10px;background:var(--danger-soft);">
@@ -5143,17 +5144,7 @@ function renderAdminKas(user){
         r.sisaKas>0 ? {bg:'var(--gold-soft)', fg:'var(--gold)'} : {bg:'var(--border)', fg:'var(--muted)'},
         aksi
       );
-    }).join('') || emptyRow('Tidak ada koordinator yang memegang uang saat ini.')}
-    ${koorPasif.length ? `
-      <div class="card" style="padding:12px 16px;margin-bottom:10px;background:var(--bg);">
-        <div style="display:flex;align-items:center;gap:10px;">
-          <div class="row-ic" style="background:var(--border);color:var(--muted);flex-shrink:0;">${ICONS.users}</div>
-          <div style="flex:1;min-width:0;">
-            <div style="font-size:13px;font-weight:700;">${koorPasif.length} koordinator lain</div>
-            <div class="sub" style="font-size:11px;">Tidak memegang uang &middot; ${koorPasif.map(r=>(r.koor&&r.koor.nama)||'-').join(', ')}</div>
-          </div>
-        </div>
-      </div>` : ''}
+    }).join('') || emptyRow('Belum ada koordinator.')}
 
     <div class="section-label">Bukan uang tunai (sudah tersalur)</div>
     <div class="stat-grid cols-4">
