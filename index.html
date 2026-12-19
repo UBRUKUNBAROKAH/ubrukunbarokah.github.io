@@ -1501,7 +1501,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v112';
+const APP_BUILD = 'v113';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -2486,18 +2486,32 @@ async function syncAllToSupabase() {
   await safeUpsert(TABLES.kas_penarikan_koor, toSnake(DB.kasPenarikan), 'kas_penarikan_koor');
   // Sync hutang admin ke koordinator (kekurangan kas saat penarikan melebihi dana yang dipegang koordinator)
   await safeUpsert(TABLES.hutang_koordinator, toSnake(DB.hutangKoor), 'hutang_koordinator');
-  // Sync logs + cleanup (keep max 500 row)
+  // Sync logs + retensi hemat kuota:
+  // - log harian (masuk/keluar aplikasi) disimpan maks 300 baris terbaru
+  // - log transaksi/aktivitas penting disimpan maks 5000 baris terbaru
+  // Log yang belum terkirim ke Telegram tidak dihapus.
   await safeUpsert(TABLES.logs, logsForSync());
   try {
-    const { count } = await supabaseClient.from(TABLES.logs).select('*', { count: 'exact', head: true });
-    if (count && count > 500) {
-      const { data: old } = await supabaseClient.from(TABLES.logs).select('id,telegram_status').order('created_at', {ascending: true}).limit(count - 500);
-      if (old && old.length) {
-        // Jangan hapus log yang belum terkirim ke Telegram.
-        const ids = old.filter(r=>r.telegram_status!=='pending' && r.telegram_status!=='failed').map(r=>r.id);
-        for (let i = 0; i < ids.length; i += 100) {
-          await supabaseClient.from(TABLES.logs).delete().in('id', ids.slice(i, i + 100));
-        }
+    const { count } = await supabaseClient.from(TABLES.logs).select('id', { count: 'exact', head: true });
+    const _nowRetensi = Date.now();
+    if (count && count > 300 && (!window._logRetensiAt || _nowRetensi - window._logRetensiAt > 600000)) {
+      window._logRetensiAt = _nowRetensi;
+      const semua = [];
+      for (let from = 0; from < count; from += 1000) {
+        const { data } = await supabaseClient.from(TABLES.logs)
+          .select('id,aksi,telegram_status,waktu')
+          .order('waktu', { ascending: false })
+          .range(from, Math.min(from + 999, count - 1));
+        if (data && data.length) semua.push(...data);
+        if (!data || data.length < 1000) break;
+      }
+      const isHarian = r => r.aksi === 'Masuk aplikasi' || r.aksi === 'Keluar aplikasi';
+      const harian = semua.filter(isHarian);
+      const penting = semua.filter(r => !isHarian(r));
+      const hapus = [...harian.slice(300), ...penting.slice(5000)];
+      const ids = hapus.filter(r => r.telegram_status !== 'pending' && r.telegram_status !== 'failed').map(r => r.id);
+      for (let i = 0; i < ids.length; i += 100) {
+        await supabaseClient.from(TABLES.logs).delete().in('id', ids.slice(i, i + 100));
       }
     }
   } catch(e){} // cleanup error aman diabaikan
@@ -3170,6 +3184,7 @@ function defaultPageFor(role){
 // Menu tambahan admin: langsung tampil di sidebar (desktop),
 // tapi dikumpulkan di popup "Lainnya" pada bottom-nav (mobile)
 const ADMIN_MORE_ITEMS = [
+  {p:'admin_kas', ic:'wallet', label:'Lokasi Uang'},
   {p:'admin_usermgmt', ic:'user_cog', label:'User Management'},
   {p:'admin_shu', ic:'percent', label:'SHU'},
   {p:'admin_laporan', ic:'report', label:'Laporan'},
@@ -3593,6 +3608,7 @@ function doSetor(userId, jenisId, jumlah, keterangan, tglIso){
   acc.saldo += jumlah;
   const s = getSession();
   DB.tabunganTx.push({id:uid('tx'), userId, jenisId, tipe:'setor', jumlah, saldoSetelah:acc.saldo, tanggal: tglIso || nowISO(), oleh:s.userId, keterangan: keterangan||'Setoran tunai'});
+  if(s.role==='admin') kasAdminDelta(s.userId, jumlah, 'Setor tabungan · '+userById(userId).nama+' ('+jenisName(jenisId)+')', 'setor');
   persist();
   addLog('Setor tabungan', userById(userId).nama + ' - ' + jenisName(jenisId) + ' - ' + rupiah(jumlah), tglIso);
 }
@@ -3634,6 +3650,8 @@ async function confirmSetoran(setoranId){
   st.status = 'sudah_di_admin';
   st.dikonfirmasiOleh = s.userId;
   st.waktuKonfirmasi = nowISO();
+  const _sisaTerima = (typeof sisaSetoran === 'function') ? Math.max(0, Math.min(Number(sisaSetoran(setoranId))||0, Number(st.jumlah)||0)) : (Number(st.jumlah)||0);
+  if(s.role==='admin' && _sisaTerima>0) kasAdminDelta(s.userId, _sisaTerima, 'Terima setoran dari koordinator · '+((userById(setoranOlehOf(st))||{}).nama||'-'), 'terima_setoran');
   if(SUPABASE_ENABLED){
     if(st.jenisId && !st.jenis){
       const { error } = await upsertToSupabase(TABLES.setoran, toSnake(st));
@@ -3664,6 +3682,7 @@ function doTarik(userId, jenisId, jumlah, keterangan, tglIso){
   acc.saldo -= jumlah;
   const s = getSession();
   DB.tabunganTx.push({id:uid('tx'), userId, jenisId, tipe:'tarik', jumlah, saldoSetelah:acc.saldo, tanggal: tglIso || nowISO(), oleh:s.userId, keterangan: keterangan||'Penarikan tunai'});
+  if(s.role==='admin') kasAdminDelta(s.userId, -jumlah, 'Tarik tabungan · '+userById(userId).nama+' ('+jenisName(jenisId)+')', 'tarik');
   persist();
   addLog('Tarik tabungan', userById(userId).nama + ' - ' + jenisName(jenisId) + ' - ' + rupiah(jumlah), tglIso);
   return {ok:true};
@@ -4119,6 +4138,63 @@ function kasKoordinator(koorId){
 }
 function totalHutangKoor(koorId){
   return (DB.hutangKoor||[]).filter(h=>h.koorId===koorId && h.status==='belum_lunas').reduce((s,x)=>s+(x.jumlah-(x.dibayar||0)),0);
+}
+/* =========================================================
+   KAS PER ADMIN (mis. Ery & Supriyana)
+   Saldo awal diatur manual karena transaksi lama belum mencatat
+   admin pelakunya. Setelah diatur, transaksi tunai yang dilakukan
+   admin otomatis menambah/mengurangi saldo admin ybs.
+========================================================= */
+function adminsList(){
+  return (DB.users||[]).filter(u=>u.role==='admin');
+}
+function kasAdminData(){
+  if(!DB.koperasi) return {saldo:{}, mutasi:[], aktif:false};
+  if(!DB.koperasi.info) DB.koperasi.info = {};
+  const k = DB.koperasi.info.kasAdmin;
+  if(!k || typeof k !== 'object') return {saldo:{}, mutasi:[], aktif:false};
+  if(!k.saldo || typeof k.saldo !== 'object') k.saldo = {};
+  if(!Array.isArray(k.mutasi)) k.mutasi = [];
+  return k;
+}
+function kasAdminAktif(){
+  return !!(DB.koperasi && DB.koperasi.info && DB.koperasi.info.kasAdmin && DB.koperasi.info.kasAdmin.aktif);
+}
+function totalKasAdminTercatat(){
+  if(!kasAdminAktif()) return 0;
+  const d = kasAdminData();
+  return adminsList().reduce((s,u)=>s+(Number(d.saldo[u.id])||0),0);
+}
+function kasAdminDelta(adminId, delta, ket, jenis){
+  if(!adminId || !delta || !kasAdminAktif()) return;
+  const u = (DB.users||[]).find(x=>x.id===adminId);
+  if(!u || u.role!=='admin') return;
+  const d = kasAdminData();
+  d.saldo[adminId] = (Number(d.saldo[adminId])||0) + Number(delta);
+  d.mutasi.unshift({id:uid('ka'), waktu:nowISO(), adminId, delta:Number(delta), jenis:jenis||'transaksi', ket:ket||''});
+  if(d.mutasi.length>200) d.mutasi.length = 200;
+}
+function kasAdminSetup(saldoMap){
+  if(!DB.koperasi.info) DB.koperasi.info = {};
+  const lama = (DB.koperasi.info.kasAdmin && typeof DB.koperasi.info.kasAdmin === 'object') ? DB.koperasi.info.kasAdmin : null;
+  const mutasi = (lama && Array.isArray(lama.mutasi)) ? lama.mutasi.slice() : [];
+  const saldoLama = (lama && lama.saldo) ? lama.saldo : {};
+  const baru = {};
+  adminsList().forEach(u=>{
+    const v = Number(saldoMap[u.id]) || 0;
+    baru[u.id] = v;
+    const beda = v - (Number(saldoLama[u.id])||0);
+    if(beda !== 0){
+      mutasi.unshift({id:uid('ka'), waktu:nowISO(), adminId:u.id, delta:beda, jenis:'penyesuaian', ket:'Penyesuaian saldo kas admin'});
+    }
+  });
+  DB.koperasi.info.kasAdmin = {
+    aktif: true,
+    saldo: baru,
+    mutasi: mutasi.slice(0,200),
+    diaturPada: nowISO(),
+    diaturOleh: (getSession()||{}).userId || null
+  };
 }
 // Setoran pending (belum disetor ke admin) dikurangi FIFO oleh penarikan yang sudah
 // memakai kas koordinator, supaya antrian/notifikasi konfirmasi admin ikut berkurang.
@@ -4683,6 +4759,7 @@ function renderContent(){
   const selEnd = activeId && active.selectionEnd!=null ? active.selectionEnd : null;
   const routes = {
     admin_beranda: renderAdminBeranda,
+    admin_kas: renderAdminKas,
     admin_anggota: renderAdminAnggota,
     admin_tabungan: renderAdminTabungan,
     admin_pembiayaan: renderAdminPembiayaan,
@@ -4834,7 +4911,7 @@ function renderAdminBeranda(user){
     <div class="page-title" style="margin:0;">Halo, ${user.nama.split(' ')[0]}<span class="sub">Ringkasan koperasi hari ini</span></div>
     </div>
     <div class="stat-grid cols-4">
-      <div class="stat-box stat-primary"><div class="ic-badge">${ICONS.wallet}</div><div class="n mono" style="font-size:15px;color:${kasTangan<0?'var(--danger)':'var(--primary)'};">${rupiah(kasTangan)}</div><div class="l">Kas di tangan${kasTangan<0?' — MINUS, cek piutang!':''}</div></div>
+      <div class="stat-box stat-primary" style="cursor:pointer;" onclick="go('admin_kas')"><div class="ic-badge">${ICONS.wallet}</div><div class="n mono" style="font-size:15px;color:${kasTangan<0?'var(--danger)':'var(--primary)'};">${rupiah(kasTangan)}</div><div class="l">Kas di tangan${kasTangan<0?' — MINUS, cek piutang!':''} &middot; lihat lokasi ›</div></div>
       <div class="stat-box stat-gold"><div class="ic-badge">${ICONS.finance}</div><div class="n mono" style="font-size:15px;">${rupiah(piutangNow)}</div><div class="l">Piutang pembiayaan</div></div>
       <div class="stat-box stat-danger" style="cursor:pointer;" onclick="go('admin_pembiayaan_terlambat')"><div class="ic-badge" style="background:var(--danger-soft);color:var(--danger);">${ICONS.finance}</div><div class="n mono" style="font-size:15px;color:var(--danger);">${overdue.length} orang</div><div class="l">Telat bayar &middot; ${rupiah(totalSisaTelat2)}</div></div>
     </div>
@@ -4842,7 +4919,7 @@ function renderAdminBeranda(user){
       <div class="stat-box"><div class="n mono" style="font-size:14px;color:var(--ok);">${rupiah(setorHariIni)}</div><div class="l">Setoran hari ini</div></div>
       <div class="stat-box"><div class="n mono" style="font-size:14px;color:var(--ok);">${rupiah(angsuranHariIni)}</div><div class="l">Angsuran hari ini</div></div>
       <div class="stat-box"><div class="n mono" style="font-size:14px;color:${pendingPemb.length?'var(--gold)':'var(--muted)'};">${pendingPemb.length}</div><div class="l">Menunggu ACC</div></div>
-      <div class="stat-box"><div class="n mono" style="font-size:14px;">${rupiah(totalKasKoor)}</div><div class="l">Saldo di koordinator${koorRows.length?(' &middot; '+koorRows.length+' orang'):""}${totalHutangKoor2>0?(' &middot; hutang '+rupiah(totalHutangKoor2)):''}</div></div>
+      <div class="stat-box" style="cursor:pointer;" onclick="go('admin_kas')"><div class="n mono" style="font-size:14px;">${rupiah(totalKasKoor)}</div><div class="l">Saldo di koordinator${koorRows.length?(' &middot; '+koorRows.length+' orang'):""}${totalHutangKoor2>0?(' &middot; hutang '+rupiah(totalHutangKoor2)):''} &middot; lihat ›</div></div>
     </div>
 
     <div class="section-label" style="color:var(--danger);">Perlu Tindakan (${_notifTotal})</div>
@@ -4887,6 +4964,311 @@ function renderAdminBeranda(user){
     ` : ''}
   `;
 }
+/* =========================================================
+   ADMIN: LOKASI UANG
+   Menjawab "uang tunai sekarang dipegang siapa".
+   Total kas dihitung dari neraca (simpanan - pokok + angsuran).
+   Kas koordinator = setoran yang belum disetor ke admin dikurangi
+   penarikan yang sudah memakai kas koordinator. Sisanya ada di
+   admin/kantor. Hutang admin ke koordinator ditampilkan terpisah
+   karena itu kewajiban, bukan uang tunai yang dipegang.
+========================================================= */
+function renderAdminKas(user){
+  const n = computeNeraca();
+  const koors = DB.users.filter(u=>u.role==='koordinator');
+  const koorData = koors.map(k=>{
+    const pendingItems = pendingSetoranNetForKoor(k.id);
+    const hutangItems = (DB.hutangKoor||[]).filter(h=>h.koorId===k.id && h.status==='belum_lunas');
+    return {
+      koor:k,
+      sisaKas: kasKoordinator(k.id),
+      totalSetoran: totalSetoranPendingKoor(k.id),
+      dipakaiTarik: totalPenarikanDariKasKoor(k.id),
+      pendingItems,
+      penarikanItems:(DB.kasPenarikan||[]).filter(p=>p.koorId===k.id).slice().sort((a,b)=>new Date(b.tanggal)-new Date(a.tanggal)),
+      hutangItems,
+      totalHutang:hutangItems.reduce((s,h)=>s+(h.jumlah-(h.dibayar||0)),0)
+    };
+  }).sort((a,b)=>(b.sisaKas+b.totalHutang)-(a.sisaKas+a.totalHutang));
+  const totalKasKoor = koorData.reduce((s,r)=>s+(r.sisaKas||0),0);
+  const totalHutang = koorData.reduce((s,r)=>s+(r.totalHutang||0),0);
+  const kasAdmin = n.kas - totalKasKoor;
+  const jumlahPending = koorData.reduce((s,r)=>s+(r.pendingItems||[]).length,0);
+  const koorAktif = koorData.filter(r=>(r.sisaKas||0)>0 || (r.totalHutang||0)>0);
+  const koorPasif = koorData.filter(r=>(r.sisaKas||0)<=0 && (r.totalHutang||0)<=0);
+  const jumlahPegangKas = koorData.filter(r=>(r.sisaKas||0)>0).length;
+
+  // --- Kas per admin ---
+  const admins = adminsList();
+  const kasAktif = kasAdminAktif();
+  const kd = kasAdminData();
+  const admSaldo = kd.saldo || {};
+  const admDgnSaldo = admins.filter(u=>kasAktif && (Number(admSaldo[u.id])||0) !== 0);
+  const admTanpaSaldo = admins.filter(u=>!kasAktif || (Number(admSaldo[u.id])||0) === 0);
+  const admTotalCat = kasAktif ? admins.reduce((s,u)=>s+(Number(admSaldo[u.id])||0), 0) : 0;
+  const selisihAdmin = kasAdmin - admTotalCat;
+  const mutasiAdmin = kasAktif ? (kd.mutasi||[]).slice(0,8) : [];
+
+  const kartuPemegang = (nama, peran, jumlah, sub, ikon, warna, aksi) => `
+    <div class="card" style="padding:14px 16px;margin-bottom:10px;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div class="row-ic" style="background:${warna.bg};color:${warna.fg};flex-shrink:0;">${ikon}</div>
+        <div style="flex:1;min-width:0;">
+          <div class="title" style="font-weight:700;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${nama}</div>
+          <div style="font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;margin-top:1px;">${peran}</div>
+        </div>
+        <div class="mono" style="font-size:17px;font-weight:800;line-height:1.3;color:${jumlah<0?'var(--danger)':'var(--ink)'};flex-shrink:0;">${rupiah(jumlah)}</div>
+      </div>
+      <div class="sub" style="font-size:11.5px;line-height:1.45;margin-top:8px;">${sub}</div>
+      ${aksi||''}
+    </div>`;
+
+  return `
+    <div class="page-title" style="display:block;">Lokasi Uang<span class="sub">Uang tunai koperasi sekarang dipegang siapa</span></div>
+
+    <div class="card" style="background:#2B241F;color:#fff;border:none;border-radius:24px;padding:20px;margin-bottom:14px;box-shadow:0 22px 42px -28px rgba(43,36,31,.85);">
+      <div style="font-size:11px;letter-spacing:.7px;text-transform:uppercase;color:#C9BBAA;font-weight:600;">Total uang tunai koperasi</div>
+      <div class="mono" style="font-family:'Fraunces',Georgia,serif;font-size:30px;font-weight:600;letter-spacing:.2px;margin-top:6px;">${rupiah(n.kas)}</div>
+      ${n.kas<0 ? `<div style="margin-top:8px;font-size:11.5px;color:#F0B4A4;">Kas minus — cek piutang/pembiayaan yang belum tercatat.</div>` : ''}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;">
+        <div style="background:rgba(255,255,255,.08);border-radius:14px;padding:11px 12px;">
+          <div style="font-size:10px;letter-spacing:.5px;text-transform:uppercase;color:#C9BBAA;">Di admin / kantor</div>
+          <div class="mono" style="font-size:15px;font-weight:700;margin-top:4px;color:${kasAdmin<0?'#F0B4A4':'#fff'};">${rupiah(kasAdmin)}</div>
+        </div>
+        <div style="background:rgba(255,255,255,.08);border-radius:14px;padding:11px 12px;">
+          <div style="font-size:10px;letter-spacing:.5px;text-transform:uppercase;color:#C9BBAA;">Di koordinator</div>
+          <div class="mono" style="font-size:15px;font-weight:700;margin-top:4px;">${rupiah(totalKasKoor)}</div>
+          <div style="font-size:10px;color:#C9BBAA;margin-top:1px;">${jumlahPegangKas} orang memegang${jumlahPending?(' &middot; '+jumlahPending+' setoran belum disetor'):''}</div>
+        </div>
+      </div>
+      ${totalHutang>0 ? `<div style="margin-top:12px;padding:9px 12px;border-radius:12px;background:rgba(196,86,46,.22);font-size:11.5px;color:#F3D3C6;">Admin masih berhutang <b>${rupiah(totalHutang)}</b> ke koordinator (kas yang ditalangi koordinator).</div>` : ''}
+    </div>
+
+    <div class="section-label">Dipegang siapa</div>
+    ${!kasAktif ? kartuPemegang(
+      'Kas Admin / Kantor',
+      'Dipegang admin',
+      kasAdmin,
+      'Belum dipisahkan per admin &middot; klik tombol di bawah untuk mengatur uang yang dipegang masing-masing admin.',
+      ICONS.wallet,
+      {bg:'var(--primary-soft)', fg:'var(--primary)'},
+      `<button class="btn btn-primary btn-sm" style="width:100%;margin-top:10px;" onclick="openAturKasAdminModal()">Pisahkan kas per admin (${admins.length} admin)</button>
+       <div class="hint" style="margin:8px 0 0;font-size:11px;">Transaksi lama belum mencatat admin pelakunya, jadi saldo awal diisi manual sesuai uang yang benar-benar dipegang. Setelah itu transaksi baru tercatat otomatis.</div>`
+    ) : `
+      ${admDgnSaldo.map(u=>{
+        const jml = Number(admSaldo[u.id])||0;
+        const terakhir = (kd.mutasi||[]).find(m=>m.adminId===u.id);
+        const sub = terakhir ? ('Terakhir: '+(terakhir.ket||terakhir.jenis)+' · '+(terakhir.delta>0?'+':'')+rupiah(terakhir.delta)+' · '+fmtDateShort(terakhir.waktu)) : 'Belum ada mutasi sejak saldo diatur';
+        return kartuPemegang(
+          u.nama || u.username || 'Admin',
+          'Admin'+(u.username?' · '+u.username:''),
+          jml,
+          sub,
+          ICONS.wallet,
+          jml>=0 ? {bg:'var(--primary-soft)', fg:'var(--primary)'} : {bg:'var(--danger-soft)', fg:'var(--danger)'}
+        );
+      }).join('')}
+      ${admDgnSaldo.length===0 ? kartuPemegang(
+        'Kas Admin / Kantor','Dipegang admin',0,'Semua admin bersaldo Rp0 menurut catatan kas per admin.',ICONS.wallet,{bg:'var(--primary-soft)',fg:'var(--primary)'}
+      ) : ''}
+      ${admTanpaSaldo.length ? `
+        <div class="card" style="padding:12px 16px;margin-bottom:10px;background:var(--bg);">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div class="row-ic" style="background:var(--border);color:var(--muted);flex-shrink:0;">${ICONS.users}</div>
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:13px;font-weight:700;">${admTanpaSaldo.length} admin lain</div>
+              <div class="sub" style="font-size:11px;">Saldo Rp0 &middot; ${admTanpaSaldo.map(u=>(u.nama||u.username||'-')).join(', ')}</div>
+            </div>
+          </div>
+        </div>` : ''}
+      ${Math.abs(selisihAdmin) >= 1 ? `
+        <div class="card" style="padding:12px 16px;margin-bottom:10px;border:1px solid var(--danger);background:var(--danger-soft);">
+          <div style="font-size:12px;font-weight:700;color:var(--danger);">Selisih dengan total kas admin: ${rupiah(selisihAdmin)}</div>
+          <div class="sub" style="font-size:11px;margin-top:3px;">Total tercatat per admin ${rupiah(admTotalCat)}, total kas admin menurut neraca ${rupiah(kasAdmin)}. Sesuaikan saldo bila ada transaksi lama atau koreksi.</div>
+        </div>` : ''}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+        <button class="btn btn-outline btn-sm" onclick="openAturKasAdminModal()">Atur / sesuaikan saldo</button>
+        <button class="btn btn-outline btn-sm" onclick="openPindahKasAdminModal()">Pindah kas antar admin</button>
+      </div>
+      ${mutasiAdmin.length ? `
+      <div class="section-label" style="margin-top:4px;">Mutasi kas admin terakhir</div>
+      <div class="card" style="padding:4px 16px;margin-bottom:12px;">
+        ${mutasiAdmin.map(m=>{
+          const u = userById(m.adminId);
+          const pos = Number(m.delta) >= 0;
+          return `<div class="list-row" style="padding:8px 0;align-items:center;">
+            <div class="info">
+              <div class="title" style="font-size:13px;">${u.nama || u.username || 'Admin'} &middot; ${m.ket || m.jenis || 'Mutasi'}</div>
+              <div class="sub">${m.waktu ? fmtDateShort(m.waktu) : '-'}</div>
+            </div>
+            <div class="mono" style="font-weight:700;font-size:13px;color:${pos?'var(--ok)':'var(--danger)'};">${pos?'+':''}${rupiah(m.delta)}</div>
+          </div>`;
+        }).join('')}
+      </div>` : ''}
+    `}
+    ${koorAktif.map(r=>{
+      const nama = (r.koor && r.koor.nama && r.koor.nama!=='-') ? r.koor.nama : (userById(r.koor.id).nama||'-');
+      const sub = r.sisaKas>0
+        ? `${r.pendingItems.length} setoran belum disetor &middot; ${r.dipakaiTarik>0?('sudah dipakai tarik '+rupiah(r.dipakaiTarik)):'belum ada penarikan'}`
+        : 'Tidak memegang uang &middot; admin berhutang ke koordinator ini';
+      const aksi = `
+        ${r.pendingItems.length ? `<button class="btn btn-primary btn-sm" style="width:100%;margin-top:10px;" onclick="detailKoorDanaModal('${r.koor.id}')">Rincian &amp; terima setoran (${rupiah(r.sisaKas)})</button>` : ''}
+        ${r.totalHutang>0 ? `<div style="margin-top:10px;padding:9px 12px;border-radius:10px;background:var(--danger-soft);">
+          <div style="font-size:11px;font-weight:700;color:var(--danger);margin-bottom:4px;">Hutang admin ke koordinator &middot; ${rupiah(r.totalHutang)}</div>
+          ${r.hutangItems.map(h=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0;">
+            <span class="sub" style="font-size:11px;">${h.keterangan||'Kekurangan kas penarikan'} &middot; ${fmtDateShort(h.tanggal)}</span>
+            <button class="btn btn-primary btn-sm" onclick="bayarHutangKoorUI('${h.id}')">Bayar ${rupiah(h.jumlah-(h.dibayar||0))}</button>
+          </div>`).join('')}
+        </div>` : ''}`;
+      return kartuPemegang(
+        nama,
+        'Koordinator',
+        r.sisaKas,
+        sub,
+        ICONS.users,
+        r.sisaKas>0 ? {bg:'var(--gold-soft)', fg:'var(--gold)'} : {bg:'var(--border)', fg:'var(--muted)'},
+        aksi
+      );
+    }).join('') || emptyRow('Tidak ada koordinator yang memegang uang saat ini.')}
+    ${koorPasif.length ? `
+      <div class="card" style="padding:12px 16px;margin-bottom:10px;background:var(--bg);">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div class="row-ic" style="background:var(--border);color:var(--muted);flex-shrink:0;">${ICONS.users}</div>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:13px;font-weight:700;">${koorPasif.length} koordinator lain</div>
+            <div class="sub" style="font-size:11px;">Tidak memegang uang &middot; ${koorPasif.map(r=>(r.koor&&r.koor.nama)||'-').join(', ')}</div>
+          </div>
+        </div>
+      </div>` : ''}
+
+    <div class="section-label">Bukan uang tunai (sudah tersalur)</div>
+    <div class="stat-grid cols-4">
+      <div class="stat-box stat-gold"><div class="ic-badge">${ICONS.finance}</div><div class="n mono" style="font-size:14px;">${rupiah(n.piutang)}</div><div class="l">Piutang pembiayaan</div></div>
+      <div class="stat-box"><div class="n mono" style="font-size:14px;">${rupiah(n.totalSimpanan)}</div><div class="l">Total simpanan anggota</div></div>
+    </div>
+
+    <div class="card" style="padding:14px 16px;margin-top:12px;">
+      <div style="font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);margin-bottom:6px;">Cara hitung</div>
+      <div class="hint" style="margin:0;font-size:11.5px;line-height:1.65;">
+        Uang tunai = total simpanan &minus; pembiayaan disalurkan + angsuran diterima.
+        Kas koordinator = setoran yang belum disetor ke admin &minus; penarikan yang sudah memakai kas koordinator.
+        Sisanya dianggap ada di admin/kantor. Data ini dihitung otomatis dari setoran, penarikan, dan pembiayaan yang tercatat.
+      </div>
+    </div>
+  `;
+}
+
+function _hitungKasAdminTarget(){
+  const n = computeNeraca();
+  const totKoor = (DB.users||[]).filter(u=>u.role==='koordinator').reduce((s,u)=>s+kasKoordinator(u.id),0);
+  return n.kas - totKoor;
+}
+function openAturKasAdminModal(){
+  const target = _hitungKasAdminTarget();
+  const admins = adminsList();
+  const kd = kasAdminData();
+  const cur = kd.saldo || {};
+  openModal(`
+    <h3>Atur Kas per Admin</h3>
+    <div class="hint" style="margin:-4px 0 12px;line-height:1.55;">Isi jumlah uang tunai yang dipegang masing-masing admin saat ini. Transaksi tunai baru (setor, tarik, terima setoran koordinator, angsuran tunai, pencairan) otomatis masuk ke admin yang mencatat.</div>
+    <div class="card" style="padding:12px 14px;margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;"><span style="color:var(--muted);">Total kas admin / kantor (neraca)</span><b class="mono">${rupiah(target)}</b></div>
+    </div>
+    ${admins.map(u=>`
+      <div class="form-row">
+        <label>${u.nama || '-'}${u.username?' &middot; '+u.username:''}</label>
+        <input type="number" inputmode="numeric" min="0" step="1000" id="ka-${u.id}" value="${Math.max(0, Number(cur[u.id])||0)}" oninput="updateKasAdminSum(${target})">
+      </div>
+    `).join('')}
+    <div id="ka-summary" class="card" style="padding:12px 14px;margin-top:6px;"></div>
+    <div class="modal-actions" style="margin-top:14px;">
+      <button class="btn btn-outline" onclick="closeModal()">Batal</button>
+      <button class="btn btn-primary" onclick="simpanKasAdmin(${target})">Simpan</button>
+    </div>
+  `);
+  updateKasAdminSum(target);
+}
+function _bacaKasAdminInputs(){
+  const map = {};
+  adminsList().forEach(u=>{
+    const el = document.getElementById('ka-'+u.id);
+    map[u.id] = parseIdr(el ? el.value : 0) || 0;
+  });
+  return map;
+}
+function updateKasAdminSum(target){
+  const el = document.getElementById('ka-summary');
+  if(!el) return;
+  const map = _bacaKasAdminInputs();
+  const total = Object.values(map).reduce((s,v)=>s+v,0);
+  const selisih = total - target;
+  const sesuai = Math.abs(selisih) < 1;
+  el.innerHTML = `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;"><span style="color:var(--muted);">Total diisi</span><b class="mono">${rupiah(total)}</b></div>
+    <div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;margin-top:4px;"><span style="color:var(--muted);">Selisih dengan kas admin</span><b class="mono" style="color:${sesuai?'var(--ok)':'var(--danger)'};">${sesuai?'Sesuai':rupiah(selisih)}</b></div>`;
+  el.style.borderColor = sesuai ? 'var(--line)' : 'var(--danger)';
+}
+function simpanKasAdmin(target){
+  const map = _bacaKasAdminInputs();
+  const total = Object.values(map).reduce((s,v)=>s+v,0);
+  kasAdminSetup(map);
+  addLog('Atur kas admin', 'Total '+rupiah(total)+' · '+adminsList().map(u=>(u.nama||u.username)+' '+rupiah(map[u.id]||0)).join(' | '));
+  persist();
+  closeModal();
+  bigSuccess('Saldo kas per admin disimpan');
+  renderContent();
+}
+function openPindahKasAdminModal(){
+  if(!kasAdminAktif()){ toast('Atur saldo kas per admin terlebih dahulu'); return; }
+  const admins = adminsList();
+  const kd = kasAdminData();
+  if(admins.length < 2){ toast('Perlu minimal 2 akun admin'); return; }
+  openModal(`
+    <h3>Pindah Kas Antar Admin</h3>
+    <div class="hint" style="margin:-4px 0 12px;line-height:1.55;">Catat penyerahan uang tunai dari satu admin ke admin lain. Saldo admin asal berkurang, admin tujuan bertambah.</div>
+    <div class="form-row"><label>Dari admin</label>
+      <select id="pk-dari">${admins.map(u=>`<option value="${u.id}">${u.nama || u.username} &middot; saldo ${rupiah(kd.saldo[u.id]||0)}</option>`).join('')}</select>
+    </div>
+    <div class="form-row"><label>Ke admin</label>
+      <select id="pk-ke">${admins.map(u=>`<option value="${u.id}">${u.nama || u.username}</option>`).join('')}</select>
+    </div>
+    <div class="form-row"><label>Jumlah (Rp)</label><input type="number" inputmode="numeric" min="1" step="1000" id="pk-jumlah" placeholder="cth. 1000000"></div>
+    <div class="form-row"><label>Keterangan (opsional)</label><input type="text" id="pk-ket" placeholder="cth. Setoran kas mingguan"></div>
+    <div class="modal-actions" style="margin-top:14px;">
+      <button class="btn btn-outline" onclick="closeModal()">Batal</button>
+      <button class="btn btn-primary" onclick="pindahKasAdmin()">Pindahkan</button>
+    </div>
+  `);
+  const selDari = document.getElementById('pk-dari');
+  const selKe = document.getElementById('pk-ke');
+  if(selDari && selKe && selKe.value === selDari.value && selKe.options.length > 1){
+    selKe.selectedIndex = selDari.selectedIndex === 0 ? 1 : 0;
+  }
+}
+function pindahKasAdmin(){
+  const dari = (document.getElementById('pk-dari')||{}).value;
+  const ke = (document.getElementById('pk-ke')||{}).value;
+  const jumlah = parseIdr((document.getElementById('pk-jumlah')||{}).value);
+  const ket = String((document.getElementById('pk-ket')||{}).value || '').trim();
+  if(!dari || !ke || dari === ke){ toast('Pilih admin asal dan tujuan yang berbeda'); return; }
+  if(!jumlah || jumlah <= 0){ toast('Masukkan jumlah yang valid'); return; }
+  const d = kasAdminData();
+  const saldoDari = Number(d.saldo[dari]) || 0;
+  if(jumlah > saldoDari){ toast('Saldo admin asal tidak mencukupi ('+rupiah(saldoDari)+')'); return; }
+  const namaDari = userById(dari).nama || '-';
+  const namaKe = userById(ke).nama || '-';
+  const waktu = nowISO();
+  d.saldo[dari] = saldoDari - jumlah;
+  d.saldo[ke] = (Number(d.saldo[ke])||0) + jumlah;
+  d.mutasi.unshift({id:uid('ka'), waktu, adminId:ke, delta:jumlah, jenis:'pindah_masuk', ket:'Pindah kas dari '+namaDari+(ket?' · '+ket:'')});
+  d.mutasi.unshift({id:uid('ka'), waktu, adminId:dari, delta:-jumlah, jenis:'pindah_keluar', ket:'Pindah kas ke '+namaKe+(ket?' · '+ket:'')});
+  if(d.mutasi.length > 200) d.mutasi.length = 200;
+  addLog('Pindah kas admin', namaDari+' → '+namaKe+' · '+rupiah(jumlah)+(ket?' · '+ket:''));
+  persist();
+  closeModal();
+  bigSuccess('Kas dipindahkan ke '+namaKe);
+  renderContent();
+}
+
 // Notifikasi ringkas: saldo di tiap koordinator yg belum disetor ke admin,
 // sisa saldo kalau sebagian sudah dipakai penarikan, daftar setoran yg
 // menunggu diterima, dan hutang admin ke koordinator ybs — semua jadi 1 kartu.
@@ -6011,6 +6393,7 @@ function submitTambahRekening(){
     acc.saldo = jumlah;
     const s = getSession();
     DB.tabunganTx.push({id:uid('tx'), userId, jenisId, tipe:'setor', jumlah, saldoSetelah:acc.saldo, tanggal:nowISO(), oleh:s.userId, keterangan:'Setoran pembukaan rekening'});
+    if(s.role==='admin') kasAdminDelta(s.userId, jumlah, 'Setoran pembukaan rekening · '+userById(userId).nama, 'setor');
   }
   persist();
   addLog('Tambah rekening', userById(userId).nama + ' membuka rekening ' + jenisName(jenisId));
@@ -6127,6 +6510,8 @@ async function accPengajuan(pembId, tglCair){
   p.mulai = cekTglCair.iso;
   p.disetujuiOleh = s.userId;
   p.waktuAcc = nowISO();
+  const _cairNominal = (s.role==='admin') ? (Number(p.jumlahPinjaman)||0) : 0;
+  if(_cairNominal>0) kasAdminDelta(s.userId, -_cairNominal, 'Pencairan pembiayaan · '+pembUser(p).nama, 'pencairan');
   const result = await persistNow();
   if(!result.ok){
     p.statusPengajuan = 'pending';
@@ -6134,6 +6519,7 @@ async function accPengajuan(pembId, tglCair){
     p.mulai = oldMulai;
     delete p.disetujuiOleh;
     delete p.waktuAcc;
+    if(_cairNominal>0) kasAdminDelta(s.userId, _cairNominal, 'Batal pencairan pembiayaan (simpan gagal)', 'koreksi');
     toast('Gagal menyimpan ke server: ' + (result.err && result.err.message ? result.err.message : 'cek koneksi internet, lalu coba lagi'));
     renderContent();
     return;
@@ -12427,8 +12813,12 @@ async function confirmBayarAngsuran(pembId){
     setoranLen: DB.setoran.length,
     dana: JSON.parse(JSON.stringify(DB.koperasi.aturKeuangan.dana||{}))
   } : null;
+  const _kasAktif = kasAdminAktif();
+  const _kasSnap = _kasAktif ? JSON.stringify(kasAdminData().saldo) : null;
+  const _kasMutLen = _kasAktif ? kasAdminData().mutasi.length : 0;
   const r = doBayarAngsuran(pembId, s.userId, jumlah, tglDate.toISOString());
   if(!r.ok){ toast(r.msg); return; }
+  if(s.role==='admin') kasAdminDelta(s.userId, jumlah, 'Angsuran tunai · '+pembUser(p).nama, 'angsuran');
   const btn = document.querySelector('button[onclick="confirmBayarAngsuran(\''+pembId+'\')"]');
   if(btn){ btn.disabled = true; btn.textContent = 'Menyimpan...'; }
   const result = await persistNow();
@@ -12440,6 +12830,11 @@ async function confirmBayarAngsuran(pembId){
       p.status = snapshot.status;
       DB.setoran.length = snapshot.setoranLen;
       DB.koperasi.aturKeuangan.dana = snapshot.dana;
+    }
+    if(_kasAktif){
+      const _d = kasAdminData();
+      _d.saldo = JSON.parse(_kasSnap);
+      _d.mutasi.length = _kasMutLen;
     }
     toast('Gagal menyimpan ke server: ' + (result.err && result.err.message ? result.err.message : 'cek koneksi internet, lalu coba lagi'));
     if(btn){ btn.disabled = false; btn.textContent = 'Konfirmasi bayar'; }
