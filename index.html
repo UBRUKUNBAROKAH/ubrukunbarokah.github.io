@@ -5109,18 +5109,30 @@ function renderAdminKas(user){
         );
       };
       const sisaBelumDiketahui = lain.reduce((s,u)=>s + (Number(saldoMap[u.id])||0), 0);
+      const namaAdmin = (u)=> (u && u.id==='u_admin') ? 'Belum diketahui' : ((u && (u.nama || u.username)) || 'Admin');
+      const renderAdminCard2 = (u)=> {
+        const jml = Number(saldoMap[u.id])||0;
+        return kartuPemegang(
+          namaAdmin(u),
+          'Admin',
+          jml,
+          isOtomatis ? 'Dihitung otomatis dari catatan transaksi aplikasi' : 'Saldo manual (diatur admin)',
+          ICONS.wallet,
+          jml>=0 ? {bg:'var(--primary-soft)', fg:'var(--primary)'} : {bg:'var(--danger-soft)', fg:'var(--danger)'}
+        );
+      };
       return `
         ${tampil.map(renderAdminCard).join('')}
         ${isOtomatis
           ? (sisaBelumDiketahui !== 0 ? kartuPemegang(
-              'Belum diketahui siapa yang input',
+              'Belum diketahui',
               'Sisa transaksi lama',
               sisaBelumDiketahui,
               'Transaksi lama yang belum tercatat admin pelakunya. Total tetap dicocokkan dengan kas admin neraca.',
               ICONS.wallet,
               sisaBelumDiketahui>=0 ? {bg:'var(--gold-soft)', fg:'var(--gold)'} : {bg:'var(--danger-soft)', fg:'var(--danger)'}
             ) : '')
-          : lain.filter(u=> (Number(saldoMap[u.id])||0) !== 0).map(renderAdminCard).join('')
+          : lain.filter(u=> (Number(saldoMap[u.id])||0) !== 0).map(renderAdminCard2).join('')
         }
       `;
     })()}
