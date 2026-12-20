@@ -5091,23 +5091,37 @@ function renderAdminKas(user){
 
     <div class="section-label">Uang dibawa admin</div>
     ${(()=>{
+      const kdNow = kasAdminData();
+      const saldoMap = kdNow.saldo || {};
       const urut = ['u_ps6nr0f','u_cy1b6ol'];
       const tampil = urut.map(id=>admins.find(u=>u.id===id)).filter(Boolean);
       const lain = admins.filter(u=>!urut.includes(u.id));
+      const isOtomatis = !!kdNow.otomatis;
       const renderAdminCard = (u)=> {
-        const jml = Number((kasAdminData().saldo||{})[u.id])||0;
+        const jml = Number(saldoMap[u.id])||0;
         return kartuPemegang(
           u.nama || u.username || 'Admin',
           'Admin',
           jml,
-          'Dihitung otomatis dari catatan transaksi aplikasi',
+          isOtomatis ? 'Dihitung otomatis dari catatan transaksi aplikasi' : 'Saldo manual (diatur admin)',
           ICONS.wallet,
           jml>=0 ? {bg:'var(--primary-soft)', fg:'var(--primary)'} : {bg:'var(--danger-soft)', fg:'var(--danger)'}
         );
       };
+      const sisaBelumDiketahui = lain.reduce((s,u)=>s + (Number(saldoMap[u.id])||0), 0);
       return `
         ${tampil.map(renderAdminCard).join('')}
-        ${lain.filter(u=> (Number((kasAdminData().saldo||{})[u.id])||0) !== 0).map(renderAdminCard).join('')}
+        ${isOtomatis
+          ? (sisaBelumDiketahui !== 0 ? kartuPemegang(
+              'Belum diketahui siapa yang input',
+              'Sisa transaksi lama',
+              sisaBelumDiketahui,
+              'Transaksi lama yang belum tercatat admin pelakunya. Total tetap dicocokkan dengan kas admin neraca.',
+              ICONS.wallet,
+              sisaBelumDiketahui>=0 ? {bg:'var(--gold-soft)', fg:'var(--gold)'} : {bg:'var(--danger-soft)', fg:'var(--danger)'}
+            ) : '')
+          : lain.filter(u=> (Number(saldoMap[u.id])||0) !== 0).map(renderAdminCard).join('')
+        }
       `;
     })()}
     <div style="margin:4px 0 14px;">
