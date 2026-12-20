@@ -2487,31 +2487,25 @@ async function syncAllToSupabase() {
   // Sync hutang admin ke koordinator (kekurangan kas saat penarikan melebihi dana yang dipegang koordinator)
   await safeUpsert(TABLES.hutang_koordinator, toSnake(DB.hutangKoor), 'hutang_koordinator');
   // Sync logs + retensi hemat kuota:
-  // - log harian (masuk/keluar aplikasi) disimpan maks 300 baris terbaru
-  // - log transaksi/aktivitas penting disimpan maks 5000 baris terbaru
-  // Log yang belum terkirim ke Telegram tidak dihapus.
+  // Telegram dipakai sebagai arsip log. Supabase hanya menyimpan:
+  // - log pending/failed (antrean kirim Telegram) -> jangan dihapus
+  // - log sent/skipped terbaru 7 hari -> untuk tampilan menu Log di aplikasi
   await safeUpsert(TABLES.logs, logsForSync());
   try {
-    const { count } = await supabaseClient.from(TABLES.logs).select('id', { count: 'exact', head: true });
     const _nowRetensi = Date.now();
-    if (count && count > 300 && (!window._logRetensiAt || _nowRetensi - window._logRetensiAt > 600000)) {
+    if (!window._logRetensiAt || _nowRetensi - window._logRetensiAt > 600000) {
       window._logRetensiAt = _nowRetensi;
-      const semua = [];
-      for (let from = 0; from < count; from += 1000) {
-        const { data } = await supabaseClient.from(TABLES.logs)
-          .select('id,aksi,telegram_status,waktu')
-          .order('waktu', { ascending: false })
-          .range(from, Math.min(from + 999, count - 1));
-        if (data && data.length) semua.push(...data);
-        if (!data || data.length < 1000) break;
-      }
-      const isHarian = r => r.aksi === 'Masuk aplikasi' || r.aksi === 'Keluar aplikasi';
-      const harian = semua.filter(isHarian);
-      const penting = semua.filter(r => !isHarian(r));
-      const hapus = [...harian.slice(300), ...penting.slice(5000)];
-      const ids = hapus.filter(r => r.telegram_status !== 'pending' && r.telegram_status !== 'failed').map(r => r.id);
-      for (let i = 0; i < ids.length; i += 100) {
-        await supabaseClient.from(TABLES.logs).delete().in('id', ids.slice(i, i + 100));
+      const batas = new Date(_nowRetensi - 7 * 24 * 60 * 60 * 1000).toISOString();
+      const { data: old } = await supabaseClient.from(TABLES.logs)
+        .select('id,telegram_status,waktu')
+        .lt('waktu', batas)
+        .in('telegram_status', ['sent','skipped'])
+        .limit(1000);
+      if (old && old.length) {
+        const ids = old.map(r=>r.id).filter(Boolean);
+        for (let i = 0; i < ids.length; i += 100) {
+          await supabaseClient.from(TABLES.logs).delete().in('id', ids.slice(i, i + 100));
+        }
       }
     }
   } catch(e){} // cleanup error aman diabaikan
