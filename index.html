@@ -586,7 +586,11 @@ body.app-locked .toast{max-width:calc(var(--app-max,430px) - 32px);}
 .modal{background:var(--surface);width:100%;max-width:420px;border-radius:22px;padding:22px 22px 26px;max-height:88vh;overflow-y:auto;box-shadow:0 20px 50px -12px rgba(0,0,0,.4);animation:modalIn .2s ease;}
 .modal.modal-lg{max-width:820px;width:96%;}
 .modal.modal-nopad{padding-top:0;}
-@media (max-width:720px){.modal.modal-lg{max-width:100%;width:100%;}}
+@media (max-width:720px){
+  .modal-overlay{padding:10px;}
+  .modal{padding:18px 16px 22px;max-height:92vh;}
+  .modal.modal-lg{max-width:100%;width:100%;}
+}
 .modal.modal-lg .ssp-textarea{min-height:120px;}
 @keyframes modalIn{from{transform:scale(.94);opacity:0;}to{transform:scale(1);opacity:1;}}
 .modal h3{margin:0 0 16px;font-size:16px;}
@@ -1501,7 +1505,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v114';
+const APP_BUILD = 'v115';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -4238,43 +4242,44 @@ function openKasAdminDetailModal(adminId){
     ['Terima setoran dari koordinator (masuk)', d.setoranKoor, 'var(--ok)'],
   ];
   const list = d.items.slice(0,40).map(it=>`
-    <div class="list-row" style="padding:8px 0;align-items:flex-start;">
-      <div class="info" style="min-width:0;">
-        <div class="title" style="font-size:12.5px;font-weight:600;">${escapeHtml(String(it.tipe||''))}</div>
-        <div class="sub" style="font-size:11px;line-height:1.45;">${escapeHtml(String(it.ket||'-'))}${it.tanggal?(' · '+fmtDateShort(it.tanggal)):''}</div>
+    <div class="list-row" style="padding:9px 0;align-items:flex-start;gap:10px;">
+      <div class="info" style="min-width:0;flex:1;">
+        <div class="title" style="font-size:12.5px;font-weight:600;line-height:1.35;">${escapeHtml(String(it.tipe||''))}</div>
+        <div class="sub" style="font-size:11px;line-height:1.5;white-space:normal;overflow:visible;text-overflow:unset;word-break:break-word;">${escapeHtml(String(it.ket||'-'))}${it.tanggal?(' · '+fmtDateShort(it.tanggal)):''}</div>
       </div>
-      <div class="mono" style="font-size:12.5px;font-weight:700;flex-shrink:0;color:${it.arah==='+'?'var(--ok)':'var(--danger)'};">${it.arah==='+'?'+':'-'}${rupiah(it.jumlah)}</div>
+      <div class="mono" style="font-size:12.5px;font-weight:700;flex-shrink:0;white-space:nowrap;color:${it.arah==='+'?'var(--ok)':'var(--danger)'};">${it.arah==='+'?'+':'-'}${rupiah(it.jumlah)}</div>
     </div>`).join('');
   openModal(`
     <h3>Detail Uang - ${escapeHtml(String(namaTampil))}</h3>
     <div class="hint" style="margin:-4px 0 12px;line-height:1.55;">Rincian ini dihitung dari transaksi yang tercatat atas nama admin ini. Bukan catatan uang fisik, tapi asal angka total.</div>
     <div class="card" style="padding:12px 14px;margin-bottom:12px;">
       ${rows.map(([label,val,color])=>`
-        <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--border);font-size:12.5px;">
-          <span style="color:var(--muted);">${label}</span>
-          <b class="mono" style="color:${color};">${val>=0?'+':'-'}${rupiah(Math.abs(val))}</b>
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:7px 0;border-bottom:1px dashed var(--border);font-size:12.5px;">
+          <span style="color:var(--muted);flex:1;min-width:0;line-height:1.45;overflow-wrap:break-word;">${label}</span>
+          <b class="mono" style="color:${color};flex-shrink:0;white-space:nowrap;text-align:right;">${val>=0?'+':'-'}${rupiah(Math.abs(val))}</b>
         </div>`).join('')}
-      <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--border);font-size:12.5px;">
-        <span style="color:var(--muted);">Total bersih dari transaksi tercatat</span>
-        <b class="mono">${rupiah(d.net)}</b>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:7px 0;border-bottom:1px dashed var(--border);font-size:12.5px;">
+        <span style="color:var(--muted);flex:1;min-width:0;line-height:1.45;">Total bersih dari transaksi tercatat</span>
+        <b class="mono" style="flex-shrink:0;white-space:nowrap;">${rupiah(d.net)}</b>
       </div>
       ${(kd.otomatis && Math.abs(sisaLama)>=1) ? `
-      <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--border);font-size:12.5px;">
-        <span style="color:var(--muted);">Sisa transaksi lama (belum tercatat pelakunya)</span>
-        <b class="mono" style="color:var(--gold);">${sisaLama>=0?'+':'-'}${rupiah(Math.abs(sisaLama))}</b>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:7px 0;border-bottom:1px dashed var(--border);font-size:12.5px;">
+        <span style="color:var(--muted);flex:1;min-width:0;line-height:1.45;">Sisa transaksi lama (belum tercatat pelakunya)</span>
+        <b class="mono" style="color:var(--gold);flex-shrink:0;white-space:nowrap;">${sisaLama>=0?'+':'-'}${rupiah(Math.abs(sisaLama))}</b>
       </div>` : ''}
-      <div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0 0;font-size:13px;">
-        <span style="font-weight:700;">Total ditampilkan</span>
-        <b class="mono" style="color:var(--ink);">${rupiah(saldoDitampilkan)}</b>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:8px 0 0;font-size:13px;">
+        <span style="font-weight:700;flex:1;min-width:0;line-height:1.45;">Total ditampilkan</span>
+        <b class="mono" style="color:var(--ink);flex-shrink:0;white-space:nowrap;">${rupiah(saldoDitampilkan)}</b>
       </div>
     </div>
     ${(kd.otomatis && Math.abs(sisaLama)>=1) ? `<div class="hint" style="margin:-4px 0 12px;line-height:1.55;background:var(--gold-soft);padding:10px 12px;border-radius:10px;color:#7A5A12;">Angka "sisa transaksi lama" adalah selisih agar total cocok kas neraca. Transaksi lama ini tidak punya nama admin pelaku, jadi tidak bisa dirinci per orang.</div>` : ''}
     <div class="section-label">Transaksi terakhir (${Math.min(d.items.length,40)} dari ${d.items.length})</div>
-    <div class="card" style="padding:4px 14px;max-height:52vh;overflow:auto;">
+    <div class="card" style="padding:4px 14px;">
       ${list || '<div class="sub" style="padding:12px 0;">Belum ada transaksi tercatat atas nama admin ini.</div>'}
     </div>
     <div class="modal-actions"><button class="btn btn-outline" onclick="closeModal()">Tutup</button></div>
   `);
+  document.getElementById('modal-body').classList.add('modal-lg');
 }
 function openKasKoorDetailModal(koorId){
   const r = ringkasanSaldoKoordinator().find(x=>x.koorId===koorId) || (function(){
@@ -4289,21 +4294,22 @@ function openKasKoorDetailModal(koorId){
     <h3>Detail Uang - ${escapeHtml(String(nama||''))}</h3>
     <div class="hint" style="margin:-4px 0 12px;line-height:1.55;">Rincian asal uang tunai yang sedang dipegang koordinator ini.</div>
     <div class="card" style="padding:12px 14px;margin-bottom:12px;">
-      <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--border);font-size:12.5px;"><span style="color:var(--muted);">Setoran diterima (belum disetor ke admin)</span><b class="mono" style="color:var(--ok);">+${rupiah(r.totalSetoran||0)}</b></div>
-      <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--border);font-size:12.5px;"><span style="color:var(--muted);">Dipakai untuk penarikan nasabah</span><b class="mono" style="color:var(--danger);">-${rupiah(r.dipakaiTarik||0)}</b></div>
-      <div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0 0;font-size:13px;"><span style="font-weight:700;">Sisa uang dipegang</span><b class="mono">${rupiah(r.sisaKas||0)}</b></div>
-      ${totalHutang>0?`<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0 0;font-size:12.5px;"><span style="color:var(--muted);">Hutang admin ke koordinator</span><b class="mono" style="color:var(--danger);">${rupiah(totalHutang)}</b></div>`:''}
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:7px 0;border-bottom:1px dashed var(--border);font-size:12.5px;"><span style="color:var(--muted);flex:1;min-width:0;line-height:1.45;">Setoran diterima (belum disetor ke admin)</span><b class="mono" style="color:var(--ok);flex-shrink:0;white-space:nowrap;">+${rupiah(r.totalSetoran||0)}</b></div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:7px 0;border-bottom:1px dashed var(--border);font-size:12.5px;"><span style="color:var(--muted);flex:1;min-width:0;line-height:1.45;">Dipakai untuk penarikan nasabah</span><b class="mono" style="color:var(--danger);flex-shrink:0;white-space:nowrap;">-${rupiah(r.dipakaiTarik||0)}</b></div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:8px 0 0;font-size:13px;"><span style="font-weight:700;flex:1;min-width:0;line-height:1.45;">Sisa uang dipegang</span><b class="mono" style="flex-shrink:0;white-space:nowrap;">${rupiah(r.sisaKas||0)}</b></div>
+      ${totalHutang>0?`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:7px 0 0;font-size:12.5px;"><span style="color:var(--muted);flex:1;min-width:0;line-height:1.45;">Hutang admin ke koordinator</span><b class="mono" style="color:var(--danger);flex-shrink:0;white-space:nowrap;">${rupiah(totalHutang)}</b></div>`:''}
     </div>
     <div class="section-label">Setoran yang masih dipegang (${pending.length})</div>
-    <div class="card" style="padding:4px 14px;margin-bottom:10px;max-height:28vh;overflow:auto;">
-      ${pending.map(s=>{ const info=sumberSetoranInfo(s); return `<div class="list-row" style="padding:8px 0;align-items:flex-start;"><div class="info" style="min-width:0;"><div class="title" style="font-size:12.5px;font-weight:600;">${escapeHtml(String((info.nas&&info.nas.nama)||'-'))}</div><div class="sub" style="font-size:11px;">${escapeHtml(String(info.ket||'-'))} · ${fmtDateShort(s.tanggal)}</div></div><div class="mono" style="font-size:12.5px;font-weight:700;color:var(--ok);flex-shrink:0;">+${rupiah(s.sisa||s.jumlah||0)}</div></div>`; }).join('') || '<div class="sub" style="padding:12px 0;">Tidak ada setoran yang masih dipegang.</div>'}
+    <div class="card" style="padding:4px 14px;margin-bottom:10px;">
+      ${pending.map(s=>{ const info=sumberSetoranInfo(s); return `<div class="list-row" style="padding:9px 0;align-items:flex-start;gap:10px;"><div class="info" style="min-width:0;flex:1;"><div class="title" style="font-size:12.5px;font-weight:600;line-height:1.35;">${escapeHtml(String((info.nas&&info.nas.nama)||'-'))}</div><div class="sub" style="font-size:11px;line-height:1.5;white-space:normal;overflow:visible;text-overflow:unset;word-break:break-word;">${escapeHtml(String(info.ket||'-'))} · ${fmtDateShort(s.tanggal)}</div></div><div class="mono" style="font-size:12.5px;font-weight:700;color:var(--ok);flex-shrink:0;white-space:nowrap;">+${rupiah(s.sisa||s.jumlah||0)}</div></div>`; }).join('') || '<div class="sub" style="padding:12px 0;">Tidak ada setoran yang masih dipegang.</div>'}
     </div>
     <div class="section-label">Penarikan yang memakai kas koordinator (${tarik.length})</div>
-    <div class="card" style="padding:4px 14px;max-height:28vh;overflow:auto;">
-      ${tarik.map(p=>`<div class="list-row" style="padding:8px 0;align-items:flex-start;"><div class="info" style="min-width:0;"><div class="title" style="font-size:12.5px;font-weight:600;">${escapeHtml(String(((userById(p.userId)||{}).nama)||'-'))}</div><div class="sub" style="font-size:11px;">${escapeHtml(String(p.keterangan||'Penarikan nasabah'))} · ${fmtDateShort(p.tanggal)}</div></div><div class="mono" style="font-size:12.5px;font-weight:700;color:var(--danger);flex-shrink:0;">-${rupiah(p.jumlah||0)}</div></div>`).join('') || '<div class="sub" style="padding:12px 0;">Belum ada penarikan yang memakai kas koordinator.</div>'}
+    <div class="card" style="padding:4px 14px;">
+      ${tarik.map(p=>`<div class="list-row" style="padding:9px 0;align-items:flex-start;gap:10px;"><div class="info" style="min-width:0;flex:1;"><div class="title" style="font-size:12.5px;font-weight:600;line-height:1.35;">${escapeHtml(String(((userById(p.userId)||{}).nama)||'-'))}</div><div class="sub" style="font-size:11px;line-height:1.5;white-space:normal;overflow:visible;text-overflow:unset;word-break:break-word;">${escapeHtml(String(p.keterangan||'Penarikan nasabah'))} · ${fmtDateShort(p.tanggal)}</div></div><div class="mono" style="font-size:12.5px;font-weight:700;color:var(--danger);flex-shrink:0;white-space:nowrap;">-${rupiah(p.jumlah||0)}</div></div>`).join('') || '<div class="sub" style="padding:12px 0;">Belum ada penarikan yang memakai kas koordinator.</div>'}
     </div>
     <div class="modal-actions"><button class="btn btn-outline" onclick="closeModal()">Tutup</button></div>
   `);
+  document.getElementById('modal-body').classList.add('modal-lg');
 }
 function kasAdminData(){
   if(!DB.koperasi) return _kasAdminHitungDariCatatan();
@@ -5579,15 +5585,15 @@ function detailKoorDanaModal(koorId){
   const totalSisa = items.reduce((a,x)=>a+Number(x.sisa||0),0);
   const _itemsHtml = items.map(s=>{
     const info = sumberSetoranInfo(s);
-    return `<div class="list-row" style="padding:9px 0;align-items:center;">
-      <div class="info">
-        <div class="title" style="font-size:13.5px;">${info.nas.nama}</div>
-        <div class="sub">${info.ket} &middot; ${fmtDateShort(s.tanggal)}</div>
+    return `<div class="list-row" style="padding:10px 0;align-items:flex-start;gap:10px;">
+      <div class="info" style="min-width:0;flex:1;">
+        <div class="title" style="font-size:13.5px;line-height:1.35;white-space:normal;overflow:visible;text-overflow:unset;">${escapeHtml(String((info.nas&&info.nas.nama)||'-'))}</div>
+        <div class="sub" style="line-height:1.5;white-space:normal;overflow:visible;text-overflow:unset;word-break:break-word;">${escapeHtml(String(info.ket||'-'))} &middot; ${fmtDateShort(s.tanggal)}</div>
       </div>
-      <div style="text-align:right;flex:0 0 auto;">
-        <div class="mono" style="font-weight:700;font-size:13.5px;">${rupiah(s.sisa)}</div>
+      <div style="text-align:right;flex:0 0 auto;min-width:92px;">
+        <div class="mono" style="font-weight:700;font-size:13.5px;white-space:nowrap;">${rupiah(s.sisa)}</div>
         ${s.sisa<s.jumlah ? `<div style="font-size:10px;color:var(--muted);">dari ${rupiah(s.jumlah)}</div>` : ''}
-        <button class="btn btn-primary btn-sm" style="margin-top:5px;" onclick="terimaSetoranKoor('${s.id}')">Terima</button>
+        <button class="btn btn-primary btn-sm" style="margin-top:6px;" onclick="terimaSetoranKoor('${s.id}')">Terima</button>
       </div>
     </div>`;
   }).join('');
@@ -5625,6 +5631,7 @@ function detailKoorDanaModal(koorId){
         : `<button class="btn btn-primary" onclick="terimaSetoranKoor('${items[0].id}')">Terima Dana</button>`}
     </div>
   `);
+  document.getElementById('modal-body').classList.add('modal-lg');
 }
 async function terimaSemuaSetoranKoor(koorId){
   const r = ringkasanSaldoKoordinator().find(x=>x.koorId===koorId);
