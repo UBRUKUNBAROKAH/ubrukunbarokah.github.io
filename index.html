@@ -1501,7 +1501,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v113';
+const APP_BUILD = 'v114';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -4182,6 +4182,129 @@ function _kasAdminHitungDariCatatan(){
   if(def) saldo[def.id] = (Number(saldo[def.id])||0) + sisa;
   return {aktif:true, saldo, mutasi:[], otomatis:true, sumber:'catatan_aplikasi'};
 }
+function _kasAdminDetail(adminId){
+  // Rincian sumber saldo admin dari catatan aplikasi (bukan uang fisik, tapi transaksi tercatat).
+  const d = { setorTab:0, tarikTab:0, angsuran:0, pencairan:0, setoranKoor:0, items:[] };
+  const add = (tipe, tanggal, ket, jumlah, arah) => {
+    d.items.push({tipe, tanggal: tanggal||'', ket, jumlah:Number(jumlah)||0, arah});
+  };
+  (DB.tabunganTx||[]).forEach(t=>{
+    if(t.oleh!==adminId) return;
+    const j = Number(t.jumlah)||0;
+    if(t.tipe==='setor' || t.tipe==='transfer_masuk'){
+      d.setorTab += j;
+      add('Setor tabungan', t.tanggal || t.createdAt, (userById(t.userId).nama||'-')+' · '+jenisName(t.jenisId)+(t.tipe==='transfer_masuk'?' (transfer masuk)':''), j, '+');
+    } else if(t.tipe==='tarik' || t.tipe==='transfer_keluar' || t.tipe==='bayar_sp'){
+      d.tarikTab += j;
+      add(t.tipe==='bayar_sp'?'Bayar SP/tabungan':'Tarik tabungan', t.tanggal || t.createdAt, (userById(t.userId).nama||'-')+' · '+jenisName(t.jenisId), j, '-');
+    }
+  });
+  (DB.pembiayaan||[]).forEach(p=>{
+    (p.riwayatAngsuran||[]).forEach(a=>{
+      if(a.oleh!==adminId) return;
+      const j = Number(a.jumlah)||0;
+      d.angsuran += j;
+      add('Angsuran', a.tanggal, (pembUser(p).nama||'-')+(a.keterangan?(' · '+a.keterangan):''), j, '+');
+    });
+    if(p.disetujuiOleh===adminId && p.statusPengajuan==='approved'){
+      const j = Number(p.jumlahPinjaman)||0;
+      d.pencairan += j;
+      add('Pencairan pembiayaan', p.tanggalPersetujuan || p.tanggalPengajuan, (pembUser(p).nama||'-'), j, '-');
+    }
+  });
+  (DB.setoran||[]).forEach(s=>{
+    if(s.dikonfirmasiOleh!==adminId || s.status!=='sudah_di_admin') return;
+    const j = Number(s.jumlah)||0;
+    d.setoranKoor += j;
+    add('Terima setoran koordinator', s.tanggal, ((userById(setoranOlehOf(s))||{}).nama||'-')+' · '+(sumberSetoranInfo(s).ket||''), j, '+');
+  });
+  d.items.sort((a,b)=> new Date(b.tanggal||0) - new Date(a.tanggal||0));
+  d.net = d.setorTab - d.tarikTab + d.angsuran - d.pencairan + d.setoranKoor;
+  return d;
+}
+function openKasAdminDetailModal(adminId){
+  const u = (DB.users||[]).find(x=>x.id===adminId);
+  if(!u) return;
+  const d = _kasAdminDetail(adminId);
+  const kd = kasAdminData();
+  const saldoDitampilkan = Number((kd.saldo||{})[adminId])||0;
+  const sisaLama = saldoDitampilkan - d.net; // selisih karena transaksi lama tanpa atribusi admin
+  const namaTampil = (kd.otomatis && adminId==='u_admin') ? 'Belum diketahui (sisa transaksi lama)' : (u.nama||u.username||'Admin');
+  const rows = [
+    ['Setor tabungan (masuk)', d.setorTab, 'var(--ok)'],
+    ['Tarik tabungan (keluar)', -d.tarikTab, 'var(--danger)'],
+    ['Angsuran diterima (masuk)', d.angsuran, 'var(--ok)'],
+    ['Pencairan pembiayaan (keluar)', -d.pencairan, 'var(--danger)'],
+    ['Terima setoran dari koordinator (masuk)', d.setoranKoor, 'var(--ok)'],
+  ];
+  const list = d.items.slice(0,40).map(it=>`
+    <div class="list-row" style="padding:8px 0;align-items:flex-start;">
+      <div class="info" style="min-width:0;">
+        <div class="title" style="font-size:12.5px;font-weight:600;">${escapeHtml(String(it.tipe||''))}</div>
+        <div class="sub" style="font-size:11px;line-height:1.45;">${escapeHtml(String(it.ket||'-'))}${it.tanggal?(' · '+fmtDateShort(it.tanggal)):''}</div>
+      </div>
+      <div class="mono" style="font-size:12.5px;font-weight:700;flex-shrink:0;color:${it.arah==='+'?'var(--ok)':'var(--danger)'};">${it.arah==='+'?'+':'-'}${rupiah(it.jumlah)}</div>
+    </div>`).join('');
+  openModal(`
+    <h3>Detail Uang - ${escapeHtml(String(namaTampil))}</h3>
+    <div class="hint" style="margin:-4px 0 12px;line-height:1.55;">Rincian ini dihitung dari transaksi yang tercatat atas nama admin ini. Bukan catatan uang fisik, tapi asal angka total.</div>
+    <div class="card" style="padding:12px 14px;margin-bottom:12px;">
+      ${rows.map(([label,val,color])=>`
+        <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--border);font-size:12.5px;">
+          <span style="color:var(--muted);">${label}</span>
+          <b class="mono" style="color:${color};">${val>=0?'+':'-'}${rupiah(Math.abs(val))}</b>
+        </div>`).join('')}
+      <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--border);font-size:12.5px;">
+        <span style="color:var(--muted);">Total bersih dari transaksi tercatat</span>
+        <b class="mono">${rupiah(d.net)}</b>
+      </div>
+      ${(kd.otomatis && Math.abs(sisaLama)>=1) ? `
+      <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--border);font-size:12.5px;">
+        <span style="color:var(--muted);">Sisa transaksi lama (belum tercatat pelakunya)</span>
+        <b class="mono" style="color:var(--gold);">${sisaLama>=0?'+':'-'}${rupiah(Math.abs(sisaLama))}</b>
+      </div>` : ''}
+      <div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0 0;font-size:13px;">
+        <span style="font-weight:700;">Total ditampilkan</span>
+        <b class="mono" style="color:var(--ink);">${rupiah(saldoDitampilkan)}</b>
+      </div>
+    </div>
+    ${(kd.otomatis && Math.abs(sisaLama)>=1) ? `<div class="hint" style="margin:-4px 0 12px;line-height:1.55;background:var(--gold-soft);padding:10px 12px;border-radius:10px;color:#7A5A12;">Angka "sisa transaksi lama" adalah selisih agar total cocok kas neraca. Transaksi lama ini tidak punya nama admin pelaku, jadi tidak bisa dirinci per orang.</div>` : ''}
+    <div class="section-label">Transaksi terakhir (${Math.min(d.items.length,40)} dari ${d.items.length})</div>
+    <div class="card" style="padding:4px 14px;max-height:52vh;overflow:auto;">
+      ${list || '<div class="sub" style="padding:12px 0;">Belum ada transaksi tercatat atas nama admin ini.</div>'}
+    </div>
+    <div class="modal-actions"><button class="btn btn-outline" onclick="closeModal()">Tutup</button></div>
+  `);
+}
+function openKasKoorDetailModal(koorId){
+  const r = ringkasanSaldoKoordinator().find(x=>x.koorId===koorId) || (function(){
+    const koor = userById(koorId);
+    return {koor, totalSetoran:totalSetoranPendingKoor(koorId), dipakaiTarik:totalPenarikanDariKasKoor(koorId), sisaKas:kasKoordinator(koorId), pendingItems:pendingSetoranNetForKoor(koorId), penarikanItems:(DB.kasPenarikan||[]).filter(p=>p.koorId===koorId).slice().sort((a,b)=>new Date(b.tanggal)-new Date(a.tanggal)), hutangItems:(DB.hutangKoor||[]).filter(h=>h.koorId===koorId && h.status==='belum_lunas'), totalHutang:0};
+  })();
+  const nama = (r.koor && (r.koor.nama||r.koor.username)) || 'Koordinator';
+  const pending = (r.pendingItems||[]).slice().sort((a,b)=>new Date(b.tanggal)-new Date(a.tanggal));
+  const tarik = (r.penarikanItems||[]).slice(0,30);
+  const totalHutang = (r.hutangItems||[]).reduce((s,h)=>s+(h.jumlah-(h.dibayar||0)),0);
+  openModal(`
+    <h3>Detail Uang - ${escapeHtml(String(nama||''))}</h3>
+    <div class="hint" style="margin:-4px 0 12px;line-height:1.55;">Rincian asal uang tunai yang sedang dipegang koordinator ini.</div>
+    <div class="card" style="padding:12px 14px;margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--border);font-size:12.5px;"><span style="color:var(--muted);">Setoran diterima (belum disetor ke admin)</span><b class="mono" style="color:var(--ok);">+${rupiah(r.totalSetoran||0)}</b></div>
+      <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--border);font-size:12.5px;"><span style="color:var(--muted);">Dipakai untuk penarikan nasabah</span><b class="mono" style="color:var(--danger);">-${rupiah(r.dipakaiTarik||0)}</b></div>
+      <div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0 0;font-size:13px;"><span style="font-weight:700;">Sisa uang dipegang</span><b class="mono">${rupiah(r.sisaKas||0)}</b></div>
+      ${totalHutang>0?`<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0 0;font-size:12.5px;"><span style="color:var(--muted);">Hutang admin ke koordinator</span><b class="mono" style="color:var(--danger);">${rupiah(totalHutang)}</b></div>`:''}
+    </div>
+    <div class="section-label">Setoran yang masih dipegang (${pending.length})</div>
+    <div class="card" style="padding:4px 14px;margin-bottom:10px;max-height:28vh;overflow:auto;">
+      ${pending.map(s=>{ const info=sumberSetoranInfo(s); return `<div class="list-row" style="padding:8px 0;align-items:flex-start;"><div class="info" style="min-width:0;"><div class="title" style="font-size:12.5px;font-weight:600;">${escapeHtml(String((info.nas&&info.nas.nama)||'-'))}</div><div class="sub" style="font-size:11px;">${escapeHtml(String(info.ket||'-'))} · ${fmtDateShort(s.tanggal)}</div></div><div class="mono" style="font-size:12.5px;font-weight:700;color:var(--ok);flex-shrink:0;">+${rupiah(s.sisa||s.jumlah||0)}</div></div>`; }).join('') || '<div class="sub" style="padding:12px 0;">Tidak ada setoran yang masih dipegang.</div>'}
+    </div>
+    <div class="section-label">Penarikan yang memakai kas koordinator (${tarik.length})</div>
+    <div class="card" style="padding:4px 14px;max-height:28vh;overflow:auto;">
+      ${tarik.map(p=>`<div class="list-row" style="padding:8px 0;align-items:flex-start;"><div class="info" style="min-width:0;"><div class="title" style="font-size:12.5px;font-weight:600;">${escapeHtml(String(((userById(p.userId)||{}).nama)||'-'))}</div><div class="sub" style="font-size:11px;">${escapeHtml(String(p.keterangan||'Penarikan nasabah'))} · ${fmtDateShort(p.tanggal)}</div></div><div class="mono" style="font-size:12.5px;font-weight:700;color:var(--danger);flex-shrink:0;">-${rupiah(p.jumlah||0)}</div></div>`).join('') || '<div class="sub" style="padding:12px 0;">Belum ada penarikan yang memakai kas koordinator.</div>'}
+    </div>
+    <div class="modal-actions"><button class="btn btn-outline" onclick="closeModal()">Tutup</button></div>
+  `);
+}
 function kasAdminData(){
   if(!DB.koperasi) return _kasAdminHitungDariCatatan();
   if(!DB.koperasi.info) DB.koperasi.info = {};
@@ -5099,26 +5222,30 @@ function renderAdminKas(user){
       const isOtomatis = !!kdNow.otomatis;
       const renderAdminCard = (u)=> {
         const jml = Number(saldoMap[u.id])||0;
+        const aksi = isOtomatis ? `<button class="btn btn-outline btn-sm" style="width:100%;margin-top:10px;" onclick="openKasAdminDetailModal('${u.id}')">Lihat detail transaksi</button>` : '';
         return kartuPemegang(
           u.nama || u.username || 'Admin',
           'Admin',
           jml,
           isOtomatis ? 'Dihitung otomatis dari catatan transaksi aplikasi' : 'Saldo manual (diatur admin)',
           ICONS.wallet,
-          jml>=0 ? {bg:'var(--primary-soft)', fg:'var(--primary)'} : {bg:'var(--danger-soft)', fg:'var(--danger)'}
+          jml>=0 ? {bg:'var(--primary-soft)', fg:'var(--primary)'} : {bg:'var(--danger-soft)', fg:'var(--danger)'},
+          aksi
         );
       };
       const sisaBelumDiketahui = lain.reduce((s,u)=>s + (Number(saldoMap[u.id])||0), 0);
       const namaAdmin = (u)=> (u && u.id==='u_admin') ? 'Belum diketahui' : ((u && (u.nama || u.username)) || 'Admin');
       const renderAdminCard2 = (u)=> {
         const jml = Number(saldoMap[u.id])||0;
+        const aksi = isOtomatis ? `<button class="btn btn-outline btn-sm" style="width:100%;margin-top:10px;" onclick="openKasAdminDetailModal('${u.id}')">Lihat detail transaksi</button>` : '';
         return kartuPemegang(
           namaAdmin(u),
           'Admin',
           jml,
           isOtomatis ? 'Dihitung otomatis dari catatan transaksi aplikasi' : 'Saldo manual (diatur admin)',
           ICONS.wallet,
-          jml>=0 ? {bg:'var(--primary-soft)', fg:'var(--primary)'} : {bg:'var(--danger-soft)', fg:'var(--danger)'}
+          jml>=0 ? {bg:'var(--primary-soft)', fg:'var(--primary)'} : {bg:'var(--danger-soft)', fg:'var(--danger)'},
+          aksi
         );
       };
       return `
@@ -5130,7 +5257,8 @@ function renderAdminKas(user){
               sisaBelumDiketahui,
               'Transaksi lama yang belum tercatat admin pelakunya. Total tetap dicocokkan dengan kas admin neraca.',
               ICONS.wallet,
-              sisaBelumDiketahui>=0 ? {bg:'var(--gold-soft)', fg:'var(--gold)'} : {bg:'var(--danger-soft)', fg:'var(--danger)'}
+              sisaBelumDiketahui>=0 ? {bg:'var(--gold-soft)', fg:'var(--gold)'} : {bg:'var(--danger-soft)', fg:'var(--danger)'},
+              `<button class="btn btn-outline btn-sm" style="width:100%;margin-top:10px;" onclick="openKasAdminDetailModal('u_admin')">Lihat detail (termasuk sisa lama)</button>`
             ) : '')
           : lain.filter(u=> (Number(saldoMap[u.id])||0) !== 0).map(renderAdminCard2).join('')
         }
@@ -5147,7 +5275,8 @@ function renderAdminKas(user){
         ? `${r.pendingItems.length} setoran belum disetor &middot; ${r.dipakaiTarik>0?('sudah dipakai tarik '+rupiah(r.dipakaiTarik)):'belum ada penarikan'}`
         : (r.totalHutang>0 ? 'Tidak memegang uang &middot; admin berhutang ke koordinator ini' : 'Tidak memegang uang');
       const aksi = `
-        ${r.pendingItems.length ? `<button class="btn btn-primary btn-sm" style="width:100%;margin-top:10px;" onclick="detailKoorDanaModal('${r.koor.id}')">Rincian &amp; terima setoran (${rupiah(r.sisaKas)})</button>` : ''}
+        <button class="btn btn-outline btn-sm" style="width:100%;margin-top:10px;" onclick="openKasKoorDetailModal('${r.koor.id}')">Lihat detail transaksi</button>
+        ${r.pendingItems.length ? `<button class="btn btn-primary btn-sm" style="width:100%;margin-top:8px;" onclick="detailKoorDanaModal('${r.koor.id}')">Rincian &amp; terima setoran (${rupiah(r.sisaKas)})</button>` : ''}
         ${r.totalHutang>0 ? `<div style="margin-top:10px;padding:9px 12px;border-radius:10px;background:var(--danger-soft);">
           <div style="font-size:11px;font-weight:700;color:var(--danger);margin-bottom:4px;">Hutang admin ke koordinator &middot; ${rupiah(r.totalHutang)}</div>
           ${r.hutangItems.map(h=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0;">
