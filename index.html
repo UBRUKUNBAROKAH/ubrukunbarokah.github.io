@@ -1505,7 +1505,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v115';
+const APP_BUILD = 'v116';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -3183,6 +3183,7 @@ function defaultPageFor(role){
 // tapi dikumpulkan di popup "Lainnya" pada bottom-nav (mobile)
 const ADMIN_MORE_ITEMS = [
   {p:'admin_kas', ic:'wallet', label:'POSISI UANG'},
+  {p:'admin_cek', ic:'report', label:'CEK'},
   {p:'admin_usermgmt', ic:'user_cog', label:'User Management'},
   {p:'admin_shu', ic:'percent', label:'SHU'},
   {p:'admin_laporan', ic:'report', label:'Laporan'},
@@ -4927,6 +4928,7 @@ function renderContent(){
   const routes = {
     admin_beranda: renderAdminBeranda,
     admin_kas: renderAdminKas,
+    admin_cek: renderAdminCek,
     admin_anggota: renderAdminAnggota,
     admin_tabungan: renderAdminTabungan,
     admin_pembiayaan: renderAdminPembiayaan,
@@ -8460,6 +8462,163 @@ function exportLapTransBulanXLS(bulan){
     sheets:[{ name:'Transaksi '+namaBulan, judul:'Laporan Transaksi Bulanan', sub:'Periode '+namaBulan, headers:hs, rows }] });
 }
 const LAP_RINGKAS_CATATAN = 'Angsuran Masuk = total nominal angsuran (pokok + margin) yang diterima pada bulan tsb. Angsuran Macet = kondisi real-time saat laporan dibuka (bukan histori per bulan), memakai definisi yang sama dengan daftar "Telat Bayar" di Beranda. SHU Tabungan, SHU Saham, dan pool lain dihitung dari alokasi persentase margin angsuran yang diterima, sesuai pengaturan di menu Pengaturan &rarr; Aturan Keuangan.';
+function _monthRange(startYM, endYM){
+  const out=[]; let [y,m]=startYM.split('-').map(Number);
+  const [ey,em]=endYM.split('-').map(Number);
+  while(y<ey || (y===ey && m<=em)){
+    out.push(y+'-'+String(m).padStart(2,'0'));
+    m++; if(m>12){ m=1; y++; }
+    if(out.length>60) break;
+  }
+  return out;
+}
+function renderAdminCek(user){
+  const start = '2026-09';
+  const now = new Date();
+  const end = (now.getFullYear())+'-'+String(now.getMonth()+1).padStart(2,'0');
+  const endSafe = end < start ? start : end;
+  const months = _monthRange(start, endSafe);
+
+  // Posisi uang (sama dengan menu POSISI UANG)
+  const n = computeNeraca();
+  const koors = (DB.users||[]).filter(u=>u.role==='koordinator');
+  const koorData = koors.map(k=>{
+    const pendingItems = pendingSetoranNetForKoor(k.id);
+    const hutangItems = (DB.hutangKoor||[]).filter(h=>h.koorId===k.id && h.status==='belum_lunas');
+    return { koor:k, sisaKas:kasKoordinator(k.id), totalSetoran:totalSetoranPendingKoor(k.id), dipakaiTarik:totalPenarikanDariKasKoor(k.id), pendingItems, hutangItems, totalHutang:hutangItems.reduce((s,h)=>s+(h.jumlah-(h.dibayar||0)),0) };
+  }).sort((a,b)=>(b.sisaKas+b.totalHutang)-(a.sisaKas+a.totalHutang));
+  const totalKasKoor = koorData.reduce((s,r)=>s+(r.sisaKas||0),0);
+  const kasAdmin = n.kas - totalKasKoor;
+  const admins = adminsList();
+  const kd = kasAdminData();
+  const saldoMap = kd.saldo || {};
+  const isOtomatis = !!kd.otomatis;
+  const adminUrutan = ['u_ps6nr0f','u_cy1b6ol'];
+  const adminsTertampil = adminUrutan.map(id=>admins.find(u=>u.id===id)).filter(Boolean);
+  const lain = admins.filter(u=>!adminUrutan.includes(u.id));
+  const sisaBelumDiketahui = lain.reduce((s,u)=>s + (Number(saldoMap[u.id])||0), 0);
+
+  // Transaksi per bulan (pakai logika Laporan Transaksi)
+  const rows = months.map(bln=>{
+    const tx = computeLapTransaksiBulanan(bln);
+    return { bln, nama: (LAP_MODAL_BULAN[Number(bln.slice(5))-1]||bln)+' '+bln.slice(0,4), tx };
+  });
+  const tot = rows.reduce((a,r)=>({ masuk:a.masuk+(r.tx.total.masuk||0), keluar:a.keluar+(r.tx.total.keluar||0), n:a.n+(r.tx.rows.length||0) }), {masuk:0,keluar:0,n:0});
+  const net = tot.masuk - tot.keluar;
+
+  const fmtRp = v => rupiah(v||0);
+  const kartu = (nama, peran, jumlah, sub, warna) => `
+    <div class="list-row" style="padding:10px 0;align-items:flex-start;">
+      <div class="info" style="min-width:0;flex:1;">
+        <div class="title" style="font-size:13.5px;font-weight:700;">${escapeHtml(String(nama||'-'))}</div>
+        <div class="sub" style="font-size:11px;line-height:1.45;white-space:normal;overflow:visible;text-overflow:unset;">${escapeHtml(String(peran||''))}${sub?(' · '+escapeHtml(String(sub))):''}</div>
+      </div>
+      <div class="mono" style="font-size:14px;font-weight:800;flex-shrink:0;color:${warna||'var(--ink)'};">${fmtRp(jumlah)}</div>
+    </div>`;
+
+  let html = '';
+  html += '<div class="page-title" style="display:block;">CEK<span class="sub">Pencatatan transaksi September 2026 sampai sekarang, dengan posisi uang</span></div>';
+
+  html += '<div class="card" style="background:#2B241F;color:#fff;border:none;border-radius:24px;padding:20px;margin-bottom:14px;box-shadow:0 22px 42px -28px rgba(43,36,31,.85);">';
+  html += '<div style="font-size:11px;letter-spacing:.7px;text-transform:uppercase;color:#C9BBAA;font-weight:600;">Total uang tunai koperasi (POSISI UANG / neraca)</div>';
+  html += '<div class="mono" style="font-family:\'Fraunces\',Georgia,serif;font-size:30px;font-weight:600;letter-spacing:.2px;margin-top:6px;">'+fmtRp(n.kas)+'</div>';
+  html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;">';
+  html += '<div style="background:rgba(255,255,255,.08);border-radius:14px;padding:11px 12px;"><div style="font-size:10px;letter-spacing:.5px;text-transform:uppercase;color:#C9BBAA;">Kas admin (neraca)</div><div class="mono" style="font-size:15px;font-weight:700;margin-top:4px;color:'+(kasAdmin<0?'#F0B4A4':'#fff')+';">'+fmtRp(kasAdmin)+'</div></div>';
+  html += '<div style="background:rgba(255,255,255,.08);border-radius:14px;padding:11px 12px;"><div style="font-size:10px;letter-spacing:.5px;text-transform:uppercase;color:#C9BBAA;">Kas dipegang koordinator</div><div class="mono" style="font-size:15px;font-weight:700;margin-top:4px;">'+fmtRp(totalKasKoor)+'</div></div>';
+  html += '</div>';
+  html += '<div style="margin-top:10px;font-size:11px;color:#D7CABB;line-height:1.55;">Rumus kas neraca: Total simpanan − Pokok pembiayaan disalurkan + Angsuran diterima. Ini angka uang tunai (all-time), bukan hanya sejak September.</div>';
+  html += '</div>';
+
+  html += '<div class="section-label">Saldo dibawa admin</div>';
+  html += '<div class="card" style="padding:4px 16px;margin-bottom:14px;">';
+  adminsTertampil.forEach(u=>{
+    const jml = Number(saldoMap[u.id])||0;
+    html += kartu(u.nama||u.username||'Admin', 'Admin', jml, isOtomatis?'otomatis dari catatan':'manual', jml<0?'var(--danger)':'var(--ink)');
+  });
+  if(isOtomatis){
+    html += kartu('Belum diketahui', 'Sisa transaksi lama', sisaBelumDiketahui, 'belum tercatat pelakunya', 'var(--gold)');
+  } else {
+    lain.filter(u=> (Number(saldoMap[u.id])||0)!==0).forEach(u=>{
+      const jml = Number(saldoMap[u.id])||0;
+      html += kartu(u.nama||u.username||'Admin', 'Admin', jml, 'manual', jml<0?'var(--danger)':'var(--ink)');
+    });
+  }
+  html += '<div class="list-row" style="padding:10px 0;align-items:flex-start;border-top:1px solid var(--border);"><div class="info"><div class="title" style="font-size:13px;font-weight:800;">Total tercatat admin</div></div><div class="mono" style="font-size:14px;font-weight:800;">'+fmtRp(admins.reduce((s,u)=>s+(Number(saldoMap[u.id])||0),0))+'</div></div>';
+  html += '</div>';
+
+  html += '<div class="section-label">Saldo dibawa koordinator</div>';
+  html += '<div class="card" style="padding:4px 16px;margin-bottom:14px;">';
+  koorData.forEach(r=>{
+    const nama = (r.koor && (r.koor.nama||r.koor.username)) || '-';
+    const sub = (r.sisaKas>0 ? 'sisa kas dipegang' : 'tidak pegang kas') + (r.totalHutang>0 ? ', hutang admin '+fmtRp(r.totalHutang) : '');
+    html += kartu(nama, 'Koordinator', r.sisaKas||0, sub, (r.sisaKas>0?'var(--ok)':'var(--muted)'));
+  });
+  html += '<div class="list-row" style="padding:10px 0;align-items:flex-start;border-top:1px solid var(--border);"><div class="info"><div class="title" style="font-size:13px;font-weight:800;">Total kas koordinator</div></div><div class="mono" style="font-size:14px;font-weight:800;">'+fmtRp(totalKasKoor)+'</div></div>';
+  html += '</div>';
+
+  html += '<div class="section-label">Pencatatan transaksi (September 2026 - sekarang)</div>';
+  html += '<div class="card" style="padding:14px 16px;margin-bottom:14px;">';
+  html += '<div class="hint" style="margin:0 0 10px;line-height:1.55;">Menggunakan logika Laporan Transaksi aplikasi (setoran/penarikan/transfer tabungan, angsuran, pencairan pembiayaan, penarikan/pengembalian kas koordinator, kekurangan kas koor). Kolom "Net" = masuk − keluar. "Saldo berjalan" di bawah dihitung mulai 0 dari September 2026 (arus sejak Sept), <b>bukan</b> saldo kas nyata.</div>';
+  html += '<div style="overflow:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;min-width:520px;">';
+  html += '<thead><tr style="text-align:left;border-bottom:1px solid var(--border);color:var(--muted);">'
+    +'<th style="padding:8px 6px;">Bulan</th>'
+    +'<th style="padding:8px 6px;text-align:right;">Masuk</th>'
+    +'<th style="padding:8px 6px;text-align:right;">Keluar</th>'
+    +'<th style="padding:8px 6px;text-align:right;">Net</th>'
+    +'<th style="padding:8px 6px;text-align:right;">Berjalan (sejak Sept)</th>'
+    +'<th style="padding:8px 6px;text-align:right;">Jml trx</th>'
+    +'</tr></thead><tbody>';
+  let run = 0;
+  rows.forEach(r=>{
+    const masuk=r.tx.total.masuk||0, keluar=r.tx.total.keluar||0, nnet=masuk-keluar; run += nnet;
+    html += '<tr style="border-bottom:1px dashed var(--border);">'
+      +'<td style="padding:8px 6px;font-weight:600;">'+escapeHtml(r.nama)+'</td>'
+      +'<td style="padding:8px 6px;text-align:right;" class="mono">'+fmtRp(masuk)+'</td>'
+      +'<td style="padding:8px 6px;text-align:right;" class="mono">'+fmtRp(keluar)+'</td>'
+      +'<td style="padding:8px 6px;text-align:right;font-weight:700;color:'+(nnet<0?'var(--danger)':'var(--ok)')+';" class="mono">'+(nnet<0?'-':'')+fmtRp(Math.abs(nnet))+'</td>'
+      +'<td style="padding:8px 6px;text-align:right;font-weight:700;color:'+(run<0?'var(--danger)':'var(--ok)')+';" class="mono">'+(run<0?'-':'')+fmtRp(Math.abs(run))+'</td>'
+      +'<td style="padding:8px 6px;text-align:right;" class="mono">'+(r.tx.rows.length||0)+'</td>'
+      +'</tr>';
+  });
+  html += '</tbody><tfoot><tr style="border-top:2px solid var(--border);font-weight:800;">'
+    +'<td style="padding:10px 6px;">TOTAL</td>'
+    +'<td style="padding:10px 6px;text-align:right;" class="mono">'+fmtRp(tot.masuk)+'</td>'
+    +'<td style="padding:10px 6px;text-align:right;" class="mono">'+fmtRp(tot.keluar)+'</td>'
+    +'<td style="padding:10px 6px;text-align:right;color:'+(net<0?'var(--danger)':'var(--ok)')+';" class="mono">'+(net<0?'-':'')+fmtRp(Math.abs(net))+'</td>'
+    +'<td style="padding:10px 6px;text-align:right;color:'+(net<0?'var(--danger)':'var(--ok)')+';" class="mono">'+(net<0?'-':'')+fmtRp(Math.abs(net))+'</td>'
+    +'<td style="padding:10px 6px;text-align:right;" class="mono">'+tot.n+'</td>'
+    +'</tr></tfoot></table></div>';
+  html += '</div>';
+
+  // Rincian per bulan (kategori)
+  rows.forEach(r=>{
+    const tx=r.tx;
+    html += '<div class="card" style="padding:14px 16px;margin-bottom:10px;">';
+    html += '<div class="flex-between" style="margin-bottom:8px;gap:10px;align-items:flex-start;">';
+    html += '<div><div style="font-weight:800;font-size:14px;">'+escapeHtml(r.nama)+'</div><div class="sub" style="font-size:11px;margin-top:2px;">'+(tx.rows.length||0)+' transaksi</div></div>';
+    html += '<div style="text-align:right;"><div class="mono" style="font-size:12px;color:var(--ok);">+'+fmtRp(tx.total.masuk||0)+'</div><div class="mono" style="font-size:12px;color:var(--danger);">-'+fmtRp(tx.total.keluar||0)+'</div></div>';
+    html += '</div>';
+    const cats = Object.keys(tx.byKategori||{});
+    if(!cats.length){ html += '<div class="sub" style="font-size:12px;">Tidak ada transaksi.</div>'; }
+    cats.forEach(k=>{
+      const c = tx.byKategori[k];
+      html += '<div class="flex-between" style="padding:6px 0;border-top:1px dashed var(--border);font-size:12px;gap:10px;"><div style="font-weight:600;min-width:0;flex:1;">'+escapeHtml(k)+' <span style="color:var(--muted);font-weight:400;">('+c.n+')</span></div><div class="mono" style="flex-shrink:0;white-space:nowrap;">'+(c.masuk?'<span style="color:var(--ok);">+'+fmtRp(c.masuk)+'</span> ':'')+(c.keluar?'<span style="color:var(--danger);">-'+fmtRp(c.keluar)+'</span>':'')+'</div></div>';
+    });
+    html += '</div>';
+  });
+
+  html += '<div class="card" style="padding:14px 16px;margin-top:4px;background:var(--gold-soft);border-color:#ECDCA8;">';
+  html += '<div style="font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--gold);margin-bottom:6px;">Catatan baca angka</div>';
+  html += '<div class="hint" style="margin:0;font-size:11.5px;line-height:1.65;color:#6B5A2A;">'
+    +'<b>Total uang tunai (POSISI UANG)</b> = kas neraca all-time (Rp'+formatRpPlain(n.kas)+') dan saat ini <b>positif</b>. '
+    +'<b>Berjalan sejak Sept</b> = arus transaksi mulai 0 dari September 2026; bisa minus karena sebelum September sudah ada kas. '
+    +'Angka saldo per admin yang otomatis dihitung hanya dari transaksi yang mencatat nama admin pelakunya; sisa lama masuk "Belum diketahui".'
+    +'</div></div>';
+
+  return html;
+}
+function formatRpPlain(n){ try{ return String(Math.round(Number(n)||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'.'); }catch(e){ return String(n); } }
+
 function renderAdminLaporanRingkas(user){
   const data = computeLapRingkasData();
   const pools = data.pools || [];
