@@ -1505,7 +1505,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v116';
+const APP_BUILD = 'v117';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -8517,16 +8517,16 @@ function renderAdminCek(user){
     </div>`;
 
   let html = '';
-  html += '<div class="page-title" style="display:block;">CEK<span class="sub">Pencatatan transaksi September 2026 sampai sekarang, dengan posisi uang</span></div>';
+  html += '<div class="page-title" style="display:block;">CEK<span class="sub">Pencatatan transaksi September 2026 sampai sekarang</span></div>';
 
   html += '<div class="card" style="background:#2B241F;color:#fff;border:none;border-radius:24px;padding:20px;margin-bottom:14px;box-shadow:0 22px 42px -28px rgba(43,36,31,.85);">';
-  html += '<div style="font-size:11px;letter-spacing:.7px;text-transform:uppercase;color:#C9BBAA;font-weight:600;">Total uang tunai koperasi (POSISI UANG / neraca)</div>';
-  html += '<div class="mono" style="font-family:\'Fraunces\',Georgia,serif;font-size:30px;font-weight:600;letter-spacing:.2px;margin-top:6px;">'+fmtRp(n.kas)+'</div>';
+  html += '<div style="font-size:11px;letter-spacing:.7px;text-transform:uppercase;color:#C9BBAA;font-weight:600;">Total KAS (sejak September 2026, saldo awal Rp0)</div>';
+  html += '<div class="mono" style="font-family:\'Fraunces\',Georgia,serif;font-size:30px;font-weight:600;letter-spacing:.2px;margin-top:6px;color:'+(net<0?'#F0B4A4':'#fff')+';">'+(net<0?'-':'')+fmtRp(Math.abs(net))+'</div>';
   html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;">';
-  html += '<div style="background:rgba(255,255,255,.08);border-radius:14px;padding:11px 12px;"><div style="font-size:10px;letter-spacing:.5px;text-transform:uppercase;color:#C9BBAA;">Kas admin (neraca)</div><div class="mono" style="font-size:15px;font-weight:700;margin-top:4px;color:'+(kasAdmin<0?'#F0B4A4':'#fff')+';">'+fmtRp(kasAdmin)+'</div></div>';
-  html += '<div style="background:rgba(255,255,255,.08);border-radius:14px;padding:11px 12px;"><div style="font-size:10px;letter-spacing:.5px;text-transform:uppercase;color:#C9BBAA;">Kas dipegang koordinator</div><div class="mono" style="font-size:15px;font-weight:700;margin-top:4px;">'+fmtRp(totalKasKoor)+'</div></div>';
+  html += '<div style="background:rgba(255,255,255,.08);border-radius:14px;padding:11px 12px;"><div style="font-size:10px;letter-spacing:.5px;text-transform:uppercase;color:#C9BBAA;">Total masuk (Sep–sekarang)</div><div class="mono" style="font-size:15px;font-weight:700;margin-top:4px;color:#DCEFE1;">'+fmtRp(tot.masuk)+'</div></div>';
+  html += '<div style="background:rgba(255,255,255,.08);border-radius:14px;padding:11px 12px;"><div style="font-size:10px;letter-spacing:.5px;text-transform:uppercase;color:#C9BBAA;">Total keluar (Sep–sekarang)</div><div class="mono" style="font-size:15px;font-weight:700;margin-top:4px;color:#F0B4A4;">'+fmtRp(tot.keluar)+'</div></div>';
   html += '</div>';
-  html += '<div style="margin-top:10px;font-size:11px;color:#D7CABB;line-height:1.55;">Rumus kas neraca: Total simpanan − Pokok pembiayaan disalurkan + Angsuran diterima. Ini angka uang tunai (all-time), bukan hanya sejak September.</div>';
+  html += '<div style="margin-top:10px;font-size:11px;color:#D7CABB;line-height:1.55;">Dihitung hanya dari transaksi September 2026 sampai sekarang. Saldo sebelum September dianggap Rp0. (Net = total masuk − total keluar.)</div>';
   html += '</div>';
 
   html += '<div class="section-label">Saldo dibawa admin</div>';
@@ -8610,9 +8610,8 @@ function renderAdminCek(user){
   html += '<div class="card" style="padding:14px 16px;margin-top:4px;background:var(--gold-soft);border-color:#ECDCA8;">';
   html += '<div style="font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--gold);margin-bottom:6px;">Catatan baca angka</div>';
   html += '<div class="hint" style="margin:0;font-size:11.5px;line-height:1.65;color:#6B5A2A;">'
-    +'<b>Total uang tunai (POSISI UANG)</b> = kas neraca all-time (Rp'+formatRpPlain(n.kas)+') dan saat ini <b>positif</b>. '
-    +'<b>Berjalan sejak Sept</b> = arus transaksi mulai 0 dari September 2026; bisa minus karena sebelum September sudah ada kas. '
-    +'Angka saldo per admin yang otomatis dihitung hanya dari transaksi yang mencatat nama admin pelakunya; sisa lama masuk "Belum diketahui".'
+    +'<b>Total KAS</b> di atas dihitung <b>hanya sejak September 2026</b> dengan saldo awal dianggap <b>Rp0</b> (bukan saldo kas nyata semua waktu). '
+    +'Angka saldo per admin/koordinator adalah posisi saat ini dari catatan aplikasi; saldo admin otomatis hanya menghitung transaksi yang mencatat nama admin pelakunya, sisa lama masuk "Belum diketahui".'
     +'</div></div>';
 
   return html;
