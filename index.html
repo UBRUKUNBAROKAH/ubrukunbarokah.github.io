@@ -1506,7 +1506,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v138';
+const APP_BUILD = 'v139';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -4260,6 +4260,10 @@ function _setoranKoorDobel(s){
     && Number(a.jumlah)===Number(s.jumlah)
     && String(a.tanggal||'')===String(s.tanggal||''));
 }
+function transferKasAdminList(){
+  const arr = (DB.koperasi && DB.koperasi.info && Array.isArray(DB.koperasi.info.transferKasAdmin)) ? DB.koperasi.info.transferKasAdmin : [];
+  return arr.slice().sort((a,b)=> new Date(b.waktu||b.tanggal||0) - new Date(a.waktu||a.tanggal||0));
+}
 function _kasAdminHitungDariCatatan(){
   // Hitung otomatis dari catatan aplikasi (transaksi yang mencatat admin pelakunya).
   // Akun generik "u_admin" tidak dianggap pelaku; sisa yang tidak tercatat pelakunya
@@ -4297,6 +4301,13 @@ function _kasAdminHitungDariCatatan(){
       saldo[o] -= (Number(h.dibayar||h.jumlah)||0);
     }
   });
+  // perpindahan dana antar admin (tidak mengubah total kas)
+  transferKasAdminList().forEach(tr=>{
+    const j = Number(tr.jumlah)||0;
+    if(!j) return;
+    if(tr.dari && adminIds.has(tr.dari)) saldo[tr.dari] -= j;
+    if(tr.ke && adminIds.has(tr.ke)) saldo[tr.ke] += j;
+  });
   // sisanya (transaksi lama tanpa admin) masukkan ke "u_admin" (Belum diketahui)
   const totalData = _kasTotalData();
   const totKoor = (DB.users||[]).filter(u=>u.role==='koordinator').reduce((s,u)=>s+kasKoordinator(u.id),0);
@@ -4309,7 +4320,7 @@ function _kasAdminHitungDariCatatan(){
 }
 function _kasAdminDetail(adminId){
   // Rincian sumber saldo admin dari catatan aplikasi (bukan uang fisik, tapi transaksi tercatat).
-  const d = { setorTab:0, tarikTab:0, angsuran:0, pencairan:0, setoranKoor:0, bayarHutangKoor:0, items:[], net:0 };
+  const d = { setorTab:0, tarikTab:0, angsuran:0, pencairan:0, setoranKoor:0, bayarHutangKoor:0, transferMasuk:0, transferKeluar:0, items:[], net:0 };
   if(adminId==='u_admin') return d; // "Belum diketahui" = sisa transaksi lama, bukan pelaku transaksi
   const add = (tipe, tanggal, ket, jumlah, arah) => {
     d.items.push({tipe, tanggal: tanggal||'', ket, jumlah:Number(jumlah)||0, arah});
@@ -4350,8 +4361,20 @@ function _kasAdminDetail(adminId){
     d.bayarHutangKoor += j;
     add('Bayar hutang ke koordinator', h.waktuLunas || h.tanggal, ((userById(h.koorId)||{}).nama||'-')+' · '+(h.keterangan||'Hutang koordinator'), j, '-');
   });
+  transferKasAdminList().forEach(tr=>{
+    const j = Number(tr.jumlah)||0;
+    if(!j) return;
+    if(tr.dari===adminId){
+      d.transferKeluar += j;
+      add('Pindah dana ke admin', tr.tanggal || tr.waktu, ((userById(tr.ke)||{}).nama||'-') + (tr.ket?(' · '+tr.ket):''), j, '-');
+    }
+    if(tr.ke===adminId){
+      d.transferMasuk += j;
+      add('Terima pindah dana dari admin', tr.tanggal || tr.waktu, ((userById(tr.dari)||{}).nama||'-') + (tr.ket?(' · '+tr.ket):''), j, '+');
+    }
+  });
   d.items.sort((a,b)=> new Date(b.tanggal||0) - new Date(a.tanggal||0));
-  d.net = d.setorTab - d.tarikTab + d.angsuran - d.pencairan + d.setoranKoor - d.bayarHutangKoor;
+  d.net = d.setorTab - d.tarikTab + d.angsuran - d.pencairan + d.setoranKoor - d.bayarHutangKoor - d.transferKeluar + d.transferMasuk;
   return d;
 }
 function openKasAdminDetailModal(adminId){
@@ -4396,6 +4419,8 @@ function openKasAdminDetailModal(adminId){
     ['Pencairan pembiayaan (keluar)', -d.pencairan, 'var(--danger)'],
     ['Terima setoran dari koordinator (masuk)', d.setoranKoor, 'var(--ok)'],
     ['Bayar hutang ke koordinator (keluar)', -d.bayarHutangKoor, 'var(--danger)'],
+    ['Terima pindah dana dari admin (masuk)', d.transferMasuk||0, 'var(--ok)'],
+    ['Pindah dana ke admin lain (keluar)', -(d.transferKeluar||0), 'var(--danger)'],
   ];
   const list = d.items.slice(0,40).map(it=>`
     <div class="list-row" style="padding:9px 0;align-items:flex-start;gap:10px;">
@@ -5433,7 +5458,9 @@ function renderAdminKas(user){
         }
       `;
     })()}
-    <div style="margin:4px 0 14px;">
+    <div style="margin:4px 0 14px;display:grid;gap:8px;">
+      <button class="btn btn-primary btn-sm" style="width:100%;" onclick="openPindahKasAdminModal()">Pindah Dana Antar Admin</button>
+      <button class="btn btn-outline btn-sm" style="width:100%;" onclick="openRiwayatTransferKasAdmin()">Riwayat Pindah Dana</button>
       <button class="btn btn-outline btn-sm" style="width:100%;" onclick="openAturKasAdminModal()">Atur / sesuaikan saldo manual</button>
     </div>
 
@@ -5575,16 +5602,50 @@ function pindahKasAdmin(){
   const namaDari = userById(dari).nama || '-';
   const namaKe = userById(ke).nama || '-';
   const waktu = nowISO();
-  d.saldo[dari] = saldoDari - jumlah;
-  d.saldo[ke] = (Number(d.saldo[ke])||0) + jumlah;
-  d.mutasi.unshift({id:uid('ka'), waktu, adminId:ke, delta:jumlah, jenis:'pindah_masuk', ket:'Pindah kas dari '+namaDari+(ket?' · '+ket:'')});
-  d.mutasi.unshift({id:uid('ka'), waktu, adminId:dari, delta:-jumlah, jenis:'pindah_keluar', ket:'Pindah kas ke '+namaKe+(ket?' · '+ket:'')});
-  if(d.mutasi.length > 200) d.mutasi.length = 200;
+  if(!DB.koperasi.info) DB.koperasi.info = {};
+  if(!Array.isArray(DB.koperasi.info.transferKasAdmin)) DB.koperasi.info.transferKasAdmin = [];
+  const rec = {id:uid('kta'), waktu, tanggal:waktu.slice(0,10), dari, ke, jumlah, ket, oleh:(getSession()||{}).userId || null};
+  DB.koperasi.info.transferKasAdmin.unshift(rec);
+  // jika mode manual aktif, sesuaikan juga saldo manual agar langsung tercermin
+  const stored = DB.koperasi && DB.koperasi.info && DB.koperasi.info.kasAdmin;
+  if(stored && stored.aktif && !stored.otomatis){
+    stored.saldo = stored.saldo && typeof stored.saldo==='object' ? stored.saldo : {};
+    if(!Array.isArray(stored.mutasi)) stored.mutasi = [];
+    stored.saldo[dari] = (Number(stored.saldo[dari])||0) - jumlah;
+    stored.saldo[ke] = (Number(stored.saldo[ke])||0) + jumlah;
+    stored.mutasi.unshift({id:uid('ka'), waktu, adminId:ke, delta:jumlah, jenis:'pindah_masuk', ket:'Pindah kas dari '+namaDari+(ket?' · '+ket:'')});
+    stored.mutasi.unshift({id:uid('ka'), waktu, adminId:dari, delta:-jumlah, jenis:'pindah_keluar', ket:'Pindah kas ke '+namaKe+(ket?' · '+ket:'')});
+    if(stored.mutasi.length > 200) stored.mutasi.length = 200;
+  }
   addLog('Pindah kas admin', namaDari+' → '+namaKe+' · '+rupiah(jumlah)+(ket?' · '+ket:''));
   persist();
   closeModal();
   bigSuccess('Kas dipindahkan ke '+namaKe);
   renderContent();
+}
+
+function openRiwayatTransferKasAdmin(){
+  const list = transferKasAdminList();
+  const rows = list.length ? list.map(tr=>{
+    const dari = (userById(tr.dari)||{}).nama || '-';
+    const ke = (userById(tr.ke)||{}).nama || '-';
+    const oleh = (userById(tr.oleh)||{}).nama || '';
+    return `
+      <div class="list-row" style="padding:10px 0;align-items:flex-start;gap:10px;">
+        <div class="info" style="min-width:0;flex:1;">
+          <div class="title" style="font-size:13.5px;line-height:1.35;white-space:normal;">${escapeHtml(dari)} → ${escapeHtml(ke)}</div>
+          <div class="sub" style="line-height:1.5;white-space:normal;">${fmtDateShort(tr.tanggal || tr.waktu)}${oleh ? ' · dicatat '+escapeHtml(oleh) : ''}${tr.ket ? ' · '+escapeHtml(String(tr.ket)) : ''}</div>
+        </div>
+        <div style="text-align:right;flex:0 0 auto;">
+          <div class="mono" style="font-weight:700;font-size:13.5px;white-space:nowrap;">${rupiah(tr.jumlah)}</div>
+        </div>
+      </div>`;
+  }).join('') : `<div class="hint" style="text-align:center;padding:16px 0;">Belum ada perpindahan dana antar admin.</div>`;
+  openModal(`
+    <h3>Riwayat Pindah Dana Antar Admin</h3>
+    <div class="hint" style="margin:-4px 0 12px;line-height:1.55;">Catatan perpindahan uang tunai antar admin. Total kas tidak berubah.</div>
+    <div class="card" style="padding:4px 16px;">${rows}</div>
+  `);
 }
 
 // Notifikasi ringkas: saldo di tiap koordinator yg belum disetor ke admin,
