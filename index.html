@@ -1505,7 +1505,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v135';
+const APP_BUILD = 'v136';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -1885,13 +1885,21 @@ function setoranToRow(s){
   if(s.jumlah !== undefined && s.jumlah !== null) row.jumlah = Number(s.jumlah)||0;
   row.status = s.status || 'di_koordinator';
   if(s.keterangan !== undefined && s.keterangan !== null) row.keterangan = s.keterangan;
-  const oleh = (s.dibutOleh || s.dibutoleh || null);
+  // ambil field "oleh" dari alias apa pun (dibutOleh / dibutOleh / dibutoleh / ...)
+  let oleh = null;
+  for(const k of Object.keys(s)){
+    if(/^dib/i.test(k) && /oleh$/i.test(k)){ oleh = s[k]; break; }
+  }
   if(oleh) row.dibuat_oleh = oleh;
   if(s.tanggal) row.tanggal = s.tanggal;
   if(s.createdAt || s.created_at || s.tanggal) row.created_at = (s.createdAt || s.created_at || s.tanggal);
-  const konf = (s.dikonconfirmasiOleh || null);
+  // ambil field konfirmasi dari alias apa pun (dikonconfirmasioleh / dikonfirmasiOleh / ...)
+  let konf = null;
+  for(const k of Object.keys(s)){
+    if(/konf/i.test(k) && /oleh$/i.test(k)){ konf = s[k]; break; }
+  }
   if(konf) row.dikonfirmasi_oleh = konf;
-  if(s.waktuKonfirmasi) row.waktu_konfirmasi = s.waktuKonfirmasi;
+  if(s.waktuKonconfirmasi) row.waktu_konfirmasi = s.waktuKonfirmasi;
   return row;
 }
 
