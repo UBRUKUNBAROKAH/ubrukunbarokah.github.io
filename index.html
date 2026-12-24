@@ -1505,7 +1505,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v134';
+const APP_BUILD = 'v135';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -1871,6 +1871,28 @@ function toSnake(obj) {
     out[sk] = toSnake(v);
   }
   return out;
+}
+
+// Konversi record setoran (format lokal) ke baris tabel setoran (kolom snake_case
+// di Supabase). Lebih aman daripada toSnake karena record lokal boleh punya
+// field ganda (dibutOleh/dibutoleh) yang bukan kolom di tabel.
+function setoranToRow(s){
+  if(!s) return null;
+  const row = {};
+  if(s.id) row.id = s.id;
+  if(s.userId) row.user_id = s.userId;
+  if(s.jenisId) row.jenis_id = s.jenisId;
+  if(s.jumlah !== undefined && s.jumlah !== null) row.jumlah = Number(s.jumlah)||0;
+  row.status = s.status || 'di_koordinator';
+  if(s.keterangan !== undefined && s.keterangan !== null) row.keterangan = s.keterangan;
+  const oleh = (s.dibutOleh || s.dibutoleh || null);
+  if(oleh) row.dibuat_oleh = oleh;
+  if(s.tanggal) row.tanggal = s.tanggal;
+  if(s.createdAt || s.created_at || s.tanggal) row.created_at = (s.createdAt || s.created_at || s.tanggal);
+  const konf = (s.dikonconfirmasiOleh || null);
+  if(konf) row.dikonfirmasi_oleh = konf;
+  if(s.waktuKonfirmasi) row.waktu_konfirmasi = s.waktuKonfirmasi;
+  return row;
 }
 
 /* =========================================================
@@ -2485,7 +2507,7 @@ async function syncAllToSupabase() {
   // Sync kepemilikan saham
   await safeUpsert(TABLES.kepemilikan_saham, toSnake(DB.kepemilikanSaham));
   // Sync setoran (hanya record tabungan ber-jenisId; setoran angsuran punya properti jenis/pembiayaanId yang tidak ada sebagai kolom di tabel setoran Supabase)
-  const setoranSync = (DB.setoran||[]).filter(s => s.jenisId && !s.jenis).map(toSnake);
+  const setoranSync = (DB.setoran||[]).filter(s => s.jenisId && !s.jenis).map(setoranToRow).filter(Boolean);
   await safeUpsert(TABLES.setoran, setoranSync, 'setoran');
   // Sync kas penarikan koordinator (penarikan yang mengurangi dana yang dipegang koordinator)
   await safeUpsert(TABLES.kas_penarikan_koor, toSnake(DB.kasPenarikan), 'kas_penarikan_koor');
@@ -3654,7 +3676,7 @@ async function confirmSetoran(setoranId){
   if(s.role==='admin' && _sisaTerima>0) kasAdminDelta(s.userId, _sisaTerima, 'Terima setoran dari koordinator · '+((userById(setoranOlehOf(st))||{}).nama||'-'), 'terima_setoran');
   if(SUPABASE_ENABLED){
     if(st.jenisId && !st.jenis){
-      const { error } = await upsertToSupabase(TABLES.setoran, toSnake(st));
+      const { error } = await upsertToSupabase(TABLES.setoran, [setoranToRow(st)]);
       if(error){
         console.error('Gagal konfirmasi setoran di Supabase:', error);
         st.status = prev.status; st.dikonfirmasiOleh = prev.dikonfirmasiOleh; st.waktuKonfirmasi = prev.waktuKonfirmasi;
@@ -6879,8 +6901,10 @@ function hapusPembiayaan(pembId){
       DB.angsuran = DB.angsuran.filter(a=>a.pembiayaanId!==pembId);
       persist();
       supabaseClient.from(TABLES.pembiayaan).delete().eq('id', pembId).then();
-      supabaseClient.from(TABLES.setoran).delete().eq('pembiayaan_id', pembId).then();
-      supabaseClient.from(TABLES.angsuran).delete().eq('pembiayaan_id', pembId).then();
+      const _delSetorIds = (DB.setoran||[]).filter(s=>s.pembiayaanId===pembId).map(s=>s.id).filter(Boolean);
+      if(_delSetorIds.length) supabaseClient.from(TABLES.setoran).delete().in_('id', _delSetorIds).then();
+      const _delAngIds = (DB.angsuran||[]).filter(a=>a.pembiayaanId===pembId).map(a=>a.id).filter(Boolean);
+      if(_delAngIds.length) supabaseClient.from(TABLES.angsuran).delete().in_('id', _delAngIds).then();
       addLog('Hapus pembiayaan', pembUser(p).nama + ' - ' + rupiah(p.jumlahPinjaman));
       bigSuccess('Pembiayaan berhasil dihapus');
       if(currentPage.includes('detail')) go('admin_pembiayaan');
