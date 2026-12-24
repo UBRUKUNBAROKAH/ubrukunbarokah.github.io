@@ -1505,7 +1505,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v127';
+const APP_BUILD = 'v128';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -8726,21 +8726,6 @@ function renderAdminLaporanRingkas(user){
     html += '<div class="stat-box stat-primary"><div class="n mono">'+fmt(yd.bebanPools[p.id]||0)+'</div><div class="l">'+poolLabel(p)+'</div></div>';
   });
   html += '</div>';
-  // Dana alokasi (dari atur keuangan)
-  const dk = (DB.koperasi && DB.koperasi.aturKeuangan && DB.koperasi.aturKeuangan.dana) || {};
-  const dpools = (DB.koperasi && DB.koperasi.aturKeuangan && DB.koperasi.aturKeuangan.pools) || [];
-  if(dpools.length){
-    const totalDana = dpools.reduce((s,p)=>s+(Number(dk[p.id])||0),0);
-    html += '<div class="section-label" style="margin-top:14px;">Dana Alokasi (dari margin angsuran)</div>';
-    html += '<div class="stat-grid cols-4" style="margin-bottom:8px;">';
-    dpools.forEach(p=>{
-      const v = Number(dk[p.id])||0;
-      html += '<div class="stat-box"><div class="n mono" style="font-size:13px;">'+rupiah(v)+'</div><div class="l">'+escapeHtml(String(p.label||p.id))+' ('+(Number(p.persen)||0)+'%)</div></div>';
-    });
-    html += '<div class="stat-box stat-primary"><div class="n mono" style="font-size:13px;">'+rupiah(totalDana)+'</div><div class="l">Total Dana Alokasi</div></div>';
-    html += '</div>';
-    html += '<div class="hint" style="margin-top:0;font-size:11px;line-height:1.5;">Saldo dana ini dihitung dari alokasi margin angsuran (pengaturan keuangan), bukan saldo kas tunai.</div>';
-  }
 
   html += '<div class="section-label" style="margin-top:6px;">Rincian per Bulan &mdash; '+yd.tahun+'</div>';
   yd.rows.forEach(r=>{
@@ -8771,6 +8756,23 @@ function renderAdminLaporanRingkas(user){
   });
   html += '</div>';
   html += '</div>';
+
+  // Dana alokasi (dari atur keuangan)
+  const dk = (DB.koperasi && DB.koperasi.aturKeuangan && DB.koperasi.aturKeuangan.dana) || {};
+  const dpools = (DB.koperasi && DB.koperasi.aturKeuangan && DB.koperasi.aturKeuangan.pools) || [];
+  if(dpools.length){
+    const totalDana = dpools.reduce((s,p)=>s+(Number(dk[p.id])||0),0);
+    html += '<div class="section-label" style="margin-top:14px;">Dana Alokasi (dari margin angsuran)</div>';
+    html += '<div class="stat-grid cols-4" style="margin-bottom:8px;">';
+    dpools.forEach(p=>{
+      const v = Number(dk[p.id])||0;
+      html += '<div class="stat-box"><div class="n mono" style="font-size:13px;">'+rupiah(v)+'</div><div class="l">'+escapeHtml(String(p.label||p.id))+' ('+(Number(p.persen)||0)+'%)</div></div>';
+    });
+    html += '<div class="stat-box stat-primary"><div class="n mono" style="font-size:13px;">'+rupiah(totalDana)+'</div><div class="l">Total Dana Alokasi</div></div>';
+    html += '</div>';
+    html += '<div class="hint" style="margin-top:0;font-size:11px;line-height:1.5;">Saldo dana ini dihitung dari alokasi margin angsuran (pengaturan keuangan), bukan saldo kas tunai.</div>';
+  }
+
   html += '<div class="hint" style="margin-top:10px;font-size:11px;line-height:1.6;">'+LAP_RINGKAS_CATATAN+'</div>';
   return html;
 }
