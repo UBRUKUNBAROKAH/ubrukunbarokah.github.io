@@ -1505,7 +1505,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v122';
+const APP_BUILD = 'v123';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -4175,6 +4175,21 @@ function _kasTotalData(){
   });
   return total;
 }
+function _setoranKoorDobel(s){
+  // Setoran angsuran hanyalah catatan status untuk angsuran yang sudah masuk
+  // ke pembiayaan.riwayatAngsuran. Jika angsuran itu sudah diatribusikan ke
+  // admin yang sama, jangan tambahkan setorannya lagi (hitung ganda).
+  if(!s || s.jenis!=='angsuran' || !s.pembiayaanId) return false;
+  const o = s.dikonfirmasiOleh;
+  if(!o) return false;
+  const uAdmin = (DB.users||[]).find(u=>u.id===o && u.role==='admin');
+  if(!uAdmin) return false;
+  const p = (DB.pembiayaan||[]).find(p=>p.id===s.pembiayaanId);
+  if(!p) return false;
+  return (p.riwayatAngsuran||[]).some(a=>a && a.oleh===o
+    && Number(a.jumlah)===Number(s.jumlah)
+    && String(a.tanggal||'')===String(s.tanggal||''));
+}
 function _kasAdminHitungDariCatatan(){
   // Hitung otomatis dari catatan aplikasi (transaksi yang mencatat admin pelakunya).
   // Akun generik "u_admin" tidak dianggap pelaku; sisa yang tidak tercatat pelakunya
@@ -4202,7 +4217,7 @@ function _kasAdminHitungDariCatatan(){
   });
   (DB.setoran||[]).forEach(s=>{
     const o = s.dikonfirmasiOleh;
-    if(o && adminIds.has(o) && s.status==='sudah_di_admin'){
+    if(o && adminIds.has(o) && s.status==='sudah_di_admin' && !_setoranKoorDobel(s)){
       saldo[o] += (Number(s.jumlah)||0);
     }
   });
@@ -4248,7 +4263,7 @@ function _kasAdminDetail(adminId){
     }
   });
   (DB.setoran||[]).forEach(s=>{
-    if(s.dikonfirmasiOleh!==adminId || s.status!=='sudah_di_admin') return;
+    if(s.dikonfirmasiOleh!==adminId || s.status!=='sudah_di_admin' || _setoranKoorDobel(s)) return;
     const j = Number(s.jumlah)||0;
     d.setoranKoor += j;
     add('Terima setoran koordinator', s.tanggal, ((userById(setoranOlehOf(s))||{}).nama||'-')+' · '+(sumberSetoranInfo(s).ket||''), j, '+');
