@@ -1505,7 +1505,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v132';
+const APP_BUILD = 'v133';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -3660,13 +3660,41 @@ async function confirmSetoran(setoranId){
         st.status = prev.status; st.dikonfirmasiOleh = prev.dikonfirmasiOleh; st.waktuKonfirmasi = prev.waktuKonfirmasi;
         return {ok:false, msg:'Gagal menyimpan ke server. Coba lagi.'};
       }
+    } else {
+      // Setoran angsuran disimpan di pengaturan_koperasi.info.setoranAnsur (bukan tabel setoran).
+      try{
+        const { data: srvPg, error: readErr } = await supabaseClient.from(TABLES.pengaturan_koperasi).select('info').eq('id','koperasi').single();
+        if(readErr) throw readErr;
+        const srvArr = (srvPg && srvPg.info && Array.isArray(srvPg.info.setoranAnsur)) ? srvPg.info.setoranAnsur : [];
+        const mapAnsur = new Map();
+        srvArr.forEach(r=>{ if(r && r.id) mapAnsur.set(r.id, r); });
+        (DB.setoran||[]).filter(x=>x.jenis==='angsuran').forEach(x=>{
+          const rec = {id:x.id, userId:x.userId, pembiayaanId:x.pembiayaanId, jumlah:x.jumlah, keterangan:x.keterangan, tanggal:x.tanggal, dibuatPada:(x.dibuatPada||null), dibuatoleh:setoranOlehOf(x), status:x.status, dikonfirmasioleh:(x.dikonfirmasiOleh||x.dikonfirmasioleh||null), waktuKonfirmasi:x.waktuKonfirmasi};
+          mapAnsur.set(x.id, rec);
+        });
+        if(!DB.koperasi.info) DB.koperasi.info = {};
+        DB.koperasi.info.setoranAnsur = [...mapAnsur.values()];
+        const pg = {
+          id: 'koperasi',
+          nama: DB.koperasi.nama,
+          icon: DB.koperasi.icon,
+          icon_image: DB.koperasi.iconImage || null,
+          info: DB.koperasi.info || {},
+          sertifikat: DB.koperasi.sertifikat || {},
+          saham: { pemupukanPersen: DB.koperasi.saham?.pemupukanPersen || 35 },
+          atur_keuangan: DB.koperasi.aturKeuangan || {}
+        };
+        const { error: upErr } = await supabaseClient.from(TABLES.pengaturan_koperasi).upsert([pg], { onConflict: 'id' });
+        if(upErr) throw upErr;
+      }catch(err){
+        console.error('Gagal konfirmasi setoran angsuran di Supabase:', err);
+        st.status = prev.status; st.dikonfirmasiOleh = prev.dikonfirmasiOleh; st.waktuKonfirmasi = prev.waktuKonfirmasi;
+        return {ok:false, msg:'Gagal menyimpan ke server: ' + ((err && err.message) ? err.message : 'coba lagi')};
+      }
     }
   }
-  const hasil = await persistNow();
-  if(!hasil.ok){
-    st.status = prev.status; st.dikonfirmasiOleh = prev.dikonfirmasiOleh; st.waktuKonfirmasi = prev.waktuKonfirmasi;
-    return {ok:false, msg:'Gagal menyimpan ke server. Coba lagi.'};
-  }
+  // Simpan penuh di belakang (log/kas admin/antrean). Status setoran sudah aman tersimpan.
+  persist();
   if(st.jenis==='angsuran'){
     addLog('Terima angsuran dari koordinator', rupiah(st.jumlah)+' - '+userById(st.userId).nama+' (Angsuran ke-...)', st.tanggal);
   } else {
