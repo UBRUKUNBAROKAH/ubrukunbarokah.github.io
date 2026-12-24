@@ -1505,7 +1505,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v130';
+const APP_BUILD = 'v131';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -3645,6 +3645,7 @@ async function confirmSetoran(setoranId){
   if(!st || st.status!=='di_koordinator') return {ok:false, msg:'Setoran tidak ditemukan atau sudah dikonfirmasi.'};
   const s = getSession();
   if(s.role!=='admin') return {ok:false, msg:'Hanya admin yang bisa konfirmasi setoran.'};
+  const prev = { status: st.status, dikonfirmasiOleh: st.dikonfirmasiOleh, waktuKonfirmasi: st.waktuKonfirmasi };
   st.status = 'sudah_di_admin';
   st.dikonfirmasiOleh = s.userId;
   st.waktuKonfirmasi = nowISO();
@@ -3653,10 +3654,18 @@ async function confirmSetoran(setoranId){
   if(SUPABASE_ENABLED){
     if(st.jenisId && !st.jenis){
       const { error } = await upsertToSupabase(TABLES.setoran, toSnake(st));
-      if(error) console.error('Gagal konfirmasi setoran di Supabase:', error);
+      if(error){
+        console.error('Gagal konfirmasi setoran di Supabase:', error);
+        st.status = prev.status; st.dikonfirmasiOleh = prev.dikonfirmasiOleh; st.waktuKonfirmasi = prev.waktuKonfirmasi;
+        return {ok:false, msg:'Gagal menyimpan ke server. Coba lagi.'};
+      }
     }
   }
-  persist();
+  const hasil = await persistNow();
+  if(!hasil.ok){
+    st.status = prev.status; st.dikonfirmasiOleh = prev.dikonfirmasiOleh; st.waktuKonfirmasi = prev.waktuKonfirmasi;
+    return {ok:false, msg:'Gagal menyimpan ke server. Coba lagi.'};
+  }
   if(st.jenis==='angsuran'){
     addLog('Terima angsuran dari koordinator', rupiah(st.jumlah)+' - '+userById(st.userId).nama+' (Angsuran ke-...)', st.tanggal);
   } else {
