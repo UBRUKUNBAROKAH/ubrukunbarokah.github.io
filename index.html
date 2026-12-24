@@ -1505,7 +1505,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v133';
+const APP_BUILD = 'v134';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -3470,7 +3470,7 @@ function confirmDialog(msg, sub, type, onConfirm, btnLabel){
   `;
   document.body.appendChild(overlay);
   document.getElementById('confirm-batal').onclick = ()=>{ overlay.remove(); };
-  document.getElementById('confirm-ya').onclick = ()=>{ overlay.remove(); onConfirm(); };
+  document.getElementById('confirm-ya').onclick = async ()=>{ overlay.remove(); try{ await onConfirm(); }catch(err){ console.error(err); toast('Gagal: '+((err&&err.message)||'terjadi kesalahan')); } };
   overlay.onclick = (e)=>{ if(e.target===overlay) overlay.remove(); };
 }
 
