@@ -1506,7 +1506,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v139';
+const APP_BUILD = 'v140';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -5364,7 +5364,7 @@ function renderAdminKas(user){
   const selisihAdmin = kasAdmin - admTotalCat;
   const mutasiAdmin = kasAktif ? (kd.mutasi||[]).slice(0,8) : [];
 
-  const kartuPemegang = (nama, peran, jumlah, sub, ikon, warna, aksi) => `
+  const kartuPemegang = (nama, peran, jumlah, sub, ikon, warna, aksi, aksiKanan) => `
     <div class="card" style="padding:14px 16px;margin-bottom:10px;">
       <div style="display:flex;align-items:center;gap:10px;">
         <div class="row-ic" style="background:${warna.bg};color:${warna.fg};flex-shrink:0;">${ikon}</div>
@@ -5372,7 +5372,10 @@ function renderAdminKas(user){
           <div class="title" style="font-weight:700;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${nama}</div>
           <div style="font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;margin-top:1px;">${peran}</div>
         </div>
-        <div class="mono" style="font-size:17px;font-weight:800;line-height:1.3;color:${jumlah<0?'var(--danger)':'var(--ink)'};flex-shrink:0;">${rupiah(jumlah)}</div>
+        <div style="text-align:right;flex-shrink:0;">
+          <div class="mono" style="font-size:17px;font-weight:800;line-height:1.3;color:${jumlah<0?'var(--danger)':'var(--ink)'};">${rupiah(jumlah)}</div>
+          ${aksiKanan||''}
+        </div>
       </div>
       <div class="sub" style="font-size:11.5px;line-height:1.45;margin-top:8px;">${sub}</div>
       ${aksi||''}
@@ -5417,6 +5420,7 @@ function renderAdminKas(user){
       const renderAdminCard = (u)=> {
         const jml = Number(saldoMap[u.id])||0;
         const aksi = isOtomatis ? `<button class="btn btn-outline btn-sm" style="width:100%;margin-top:10px;" onclick="openKasAdminDetailModal('${u.id}')">Lihat detail transaksi</button>` : '';
+        const aksiKanan = `<button class="btn btn-outline btn-sm" style="margin-top:6px;padding:4px 10px;font-size:11px;white-space:nowrap;" onclick="openPindahKasAdminModal('${u.id}')">Pindah dana</button>`;
         return kartuPemegang(
           u.nama || u.username || 'Admin',
           'Admin',
@@ -5424,7 +5428,8 @@ function renderAdminKas(user){
           isOtomatis ? 'Dihitung otomatis dari catatan transaksi aplikasi' : 'Saldo manual (diatur admin)',
           ICONS.wallet,
           jml>=0 ? {bg:'var(--primary-soft)', fg:'var(--primary)'} : {bg:'var(--danger-soft)', fg:'var(--danger)'},
-          aksi
+          aksi,
+          aksiKanan
         );
       };
       const sisaBelumDiketahui = lain.reduce((s,u)=>s + (Number(saldoMap[u.id])||0), 0);
@@ -5432,6 +5437,7 @@ function renderAdminKas(user){
       const renderAdminCard2 = (u)=> {
         const jml = Number(saldoMap[u.id])||0;
         const aksi = isOtomatis ? `<button class="btn btn-outline btn-sm" style="width:100%;margin-top:10px;" onclick="openKasAdminDetailModal('${u.id}')">Lihat detail transaksi</button>` : '';
+        const aksiKanan = (u.id!=='u_admin') ? `<button class="btn btn-outline btn-sm" style="margin-top:6px;padding:4px 10px;font-size:11px;white-space:nowrap;" onclick="openPindahKasAdminModal('${u.id}')">Pindah dana</button>` : '';
         return kartuPemegang(
           namaAdmin(u),
           'Admin',
@@ -5439,7 +5445,8 @@ function renderAdminKas(user){
           isOtomatis ? 'Dihitung otomatis dari catatan transaksi aplikasi' : 'Saldo manual (diatur admin)',
           ICONS.wallet,
           jml>=0 ? {bg:'var(--primary-soft)', fg:'var(--primary)'} : {bg:'var(--danger-soft)', fg:'var(--danger)'},
-          aksi
+          aksi,
+          aksiKanan
         );
       };
       return `
@@ -5562,16 +5569,16 @@ function simpanKasAdmin(target){
   bigSuccess('Saldo kas per admin disimpan');
   renderContent();
 }
-function openPindahKasAdminModal(){
+function openPindahKasAdminModal(dariId){
   if(!kasAdminAktif()){ toast('Atur saldo kas per admin terlebih dahulu'); return; }
-  const admins = adminsList();
+  const admins = adminsList().filter(u=>u.id!=='u_admin');
   const kd = kasAdminData();
   if(admins.length < 2){ toast('Perlu minimal 2 akun admin'); return; }
   openModal(`
     <h3>Pindah Kas Antar Admin</h3>
     <div class="hint" style="margin:-4px 0 12px;line-height:1.55;">Catat penyerahan uang tunai dari satu admin ke admin lain. Saldo admin asal berkurang, admin tujuan bertambah.</div>
     <div class="form-row"><label>Dari admin</label>
-      <select id="pk-dari">${admins.map(u=>`<option value="${u.id}">${u.nama || u.username} &middot; saldo ${rupiah(kd.saldo[u.id]||0)}</option>`).join('')}</select>
+      <select id="pk-dari">${admins.map(u=>`<option value="${u.id}" ${u.id===dariId?'selected':''}>${u.nama || u.username} &middot; saldo ${rupiah(kd.saldo[u.id]||0)}</option>`).join('')}</select>
     </div>
     <div class="form-row"><label>Ke admin</label>
       <select id="pk-ke">${admins.map(u=>`<option value="${u.id}">${u.nama || u.username}</option>`).join('')}</select>
@@ -5585,8 +5592,13 @@ function openPindahKasAdminModal(){
   `);
   const selDari = document.getElementById('pk-dari');
   const selKe = document.getElementById('pk-ke');
-  if(selDari && selKe && selKe.value === selDari.value && selKe.options.length > 1){
-    selKe.selectedIndex = selDari.selectedIndex === 0 ? 1 : 0;
+  if(selDari && selKe){
+    if(dariId && selDari.value===dariId){
+      // set ke to a different admin
+      for(let i=0;i<selKe.options.length;i++){ if(selKe.options[i].value!==dariId){ selKe.selectedIndex=i; break; } }
+    } else if(selKe.value === selDari.value && selKe.options.length > 1){
+      selKe.selectedIndex = selDari.selectedIndex === 0 ? 1 : 0;
+    }
   }
 }
 function pindahKasAdmin(){
