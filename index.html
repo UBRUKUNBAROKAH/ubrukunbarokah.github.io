@@ -1506,7 +1506,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v137';
+const APP_BUILD = 'v138';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -3726,10 +3726,11 @@ async function confirmSetoran(setoranId){
   }
   // Simpan penuh di belakang (log/kas admin/antrean). Status setoran sudah aman tersimpan.
   persist();
+  const _koorNama = ((userById(setoranOlehOf(st))||{}).nama || '-');
   if(st.jenis==='angsuran'){
-    addLog('Terima angsuran dari koordinator', rupiah(st.jumlah)+' - '+userById(st.userId).nama+' (Angsuran ke-...)', st.tanggal);
+    addLog('Terima angsuran dari koordinator', rupiah(st.jumlah)+' - '+userById(st.userId).nama+' ('+(st.keterangan||'Angsuran')+') · dari koordinator '+_koorNama, st.tanggal);
   } else {
-    addLog('Terima setoran dari koordinator', rupiah(st.jumlah)+' - '+userById(st.userId).nama+' ('+jenisName(st.jenisId)+')', st.tanggal);
+    addLog('Terima setoran dari koordinator', rupiah(st.jumlah)+' - '+userById(st.userId).nama+' ('+jenisName(st.jenisId)+') · dari koordinator '+_koorNama, st.tanggal);
   }
   const jenisNama = st.jenis==='angsuran' ? 'Angsuran Pembiayaan' : jenisName(st.jenisId);
   notifUserWA(st.userId, waHeader('SETORAN TELAH DIKONFIRMASI')
