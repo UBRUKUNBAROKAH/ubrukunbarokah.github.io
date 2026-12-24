@@ -1505,7 +1505,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v126';
+const APP_BUILD = 'v127';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -8679,14 +8679,14 @@ function renderAdminLaporanRingkas(user){
   if(dpools.length){
     const totalDana = dpools.reduce((s,p)=>s+(Number(dk[p.id])||0),0);
     html += '<div class="section-label" style="margin-top:14px;">Dana Alokasi (dari margin angsuran)</div>';
-    html += '<div class="card" style="padding:4px 14px;">';
+    html += '<div class="stat-grid cols-4" style="margin-bottom:8px;">';
     dpools.forEach(p=>{
       const v = Number(dk[p.id])||0;
-      html += '<div class="list-row" style="padding:9px 0;"><div class="info"><div class="title" style="font-weight:500;">'+escapeHtml(String(p.label||p.id))+' <span style="color:var(--muted);font-weight:400;">('+ (Number(p.persen)||0) +'%)</span></div></div><div class="amt mono" style="font-weight:700;">'+rupiah(v)+'</div></div>';
+      html += '<div class="stat-box"><div class="n mono" style="font-size:13px;">'+rupiah(v)+'</div><div class="l">'+escapeHtml(String(p.label||p.id))+' ('+(Number(p.persen)||0)+'%)</div></div>';
     });
-    html += '<div class="list-row" style="padding:10px 0;font-weight:800;background:transparent;border-top:1px solid var(--border);"><div class="info"><div class="title">Total</div></div><div class="amt mono">'+rupiah(totalDana)+'</div></div>';
+    html += '<div class="stat-box stat-primary"><div class="n mono" style="font-size:13px;">'+rupiah(totalDana)+'</div><div class="l">Total Dana Alokasi</div></div>';
     html += '</div>';
-    html += '<div class="hint" style="margin-top:8px;font-size:11px;line-height:1.5;">Saldo dana ini dihitung dari alokasi margin angsuran (pengaturan keuangan), bukan saldo kas tunai.</div>';
+    html += '<div class="hint" style="margin-top:0;font-size:11px;line-height:1.5;">Saldo dana ini dihitung dari alokasi margin angsuran (pengaturan keuangan), bukan saldo kas tunai.</div>';
   }
 
   return html;
@@ -8732,14 +8732,14 @@ function renderAdminLaporanRingkas(user){
   if(dpools.length){
     const totalDana = dpools.reduce((s,p)=>s+(Number(dk[p.id])||0),0);
     html += '<div class="section-label" style="margin-top:14px;">Dana Alokasi (dari margin angsuran)</div>';
-    html += '<div class="card" style="padding:4px 14px;">';
+    html += '<div class="stat-grid cols-4" style="margin-bottom:8px;">';
     dpools.forEach(p=>{
       const v = Number(dk[p.id])||0;
-      html += '<div class="list-row" style="padding:9px 0;"><div class="info"><div class="title" style="font-weight:500;">'+escapeHtml(String(p.label||p.id))+' <span style="color:var(--muted);font-weight:400;">('+ (Number(p.persen)||0) +'%)</span></div></div><div class="amt mono" style="font-weight:700;">'+rupiah(v)+'</div></div>';
+      html += '<div class="stat-box"><div class="n mono" style="font-size:13px;">'+rupiah(v)+'</div><div class="l">'+escapeHtml(String(p.label||p.id))+' ('+(Number(p.persen)||0)+'%)</div></div>';
     });
-    html += '<div class="list-row" style="padding:10px 0;font-weight:800;background:transparent;border-top:1px solid var(--border);"><div class="info"><div class="title">Total</div></div><div class="amt mono">'+rupiah(totalDana)+'</div></div>';
+    html += '<div class="stat-box stat-primary"><div class="n mono" style="font-size:13px;">'+rupiah(totalDana)+'</div><div class="l">Total Dana Alokasi</div></div>';
     html += '</div>';
-    html += '<div class="hint" style="margin-top:8px;font-size:11px;line-height:1.5;">Saldo dana ini dihitung dari alokasi margin angsuran (pengaturan keuangan), bukan saldo kas tunai.</div>';
+    html += '<div class="hint" style="margin-top:0;font-size:11px;line-height:1.5;">Saldo dana ini dihitung dari alokasi margin angsuran (pengaturan keuangan), bukan saldo kas tunai.</div>';
   }
 
   html += '<div class="section-label" style="margin-top:6px;">Rincian per Bulan &mdash; '+yd.tahun+'</div>';
