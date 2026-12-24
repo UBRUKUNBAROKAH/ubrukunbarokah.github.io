@@ -1505,7 +1505,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v128';
+const APP_BUILD = 'v129';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -8631,6 +8631,23 @@ function renderAdminLaporanRingkas(user){
   html += '<div class="stat-box stat-gold"><div class="n mono" style="font-size:13px;">'+rpSld(tx.saldoAkhir)+'</div><div class="l">KAS Saldo Akhir Bulan</div></div>';
   html += '</div>';
 
+  // Dana alokasi (dari atur keuangan)
+  const dk = (DB.koperasi && DB.koperasi.aturKeuangan && DB.koperasi.aturKeuangan.dana) || {};
+  const dpools = (DB.koperasi && DB.koperasi.aturKeuangan && DB.koperasi.aturKeuangan.pools) || [];
+  if(dpools.length){
+    const totalDana = dpools.reduce((s,p)=>s+(Number(dk[p.id])||0),0);
+    html += '<div class="section-label" style="margin-top:14px;">Dana Alokasi (dari margin angsuran)</div>';
+    html += '<div class="stat-grid cols-4" style="margin-bottom:8px;">';
+    dpools.forEach(p=>{
+      const v = Number(dk[p.id])||0;
+      html += '<div class="stat-box"><div class="n mono" style="font-size:13px;">'+rupiah(v)+'</div><div class="l">'+escapeHtml(String(p.label||p.id))+' ('+(Number(p.persen)||0)+'%)</div></div>';
+    });
+    html += '<div class="stat-box stat-primary"><div class="n mono" style="font-size:13px;">'+rupiah(totalDana)+'</div><div class="l">Total Dana Alokasi</div></div>';
+    html += '</div>';
+    html += '<div class="hint" style="margin-top:0;font-size:11px;line-height:1.5;">Saldo dana ini dihitung dari alokasi margin angsuran (pengaturan keuangan), bukan saldo kas tunai.</div>';
+  }
+
+
   // Penjelasan asal saldo KAS (dihitung dari data tercatat)
   (function(){
     const nNeraca = computeNeraca();
@@ -8673,22 +8690,6 @@ function renderAdminLaporanRingkas(user){
   }
   html += '<div class="hint" style="margin-top:10px;font-size:11px;line-height:1.5;">Transaksi yang dirinci: setoran &amp; penarikan tabungan, transfer antar rekening, pembayaran angsuran, pencairan pembiayaan, serta penarikan/pengembalian kas koordinator. Pembelian saham dan setoran koordinator tidak dirinci terpisah agar tidak dihitung dua kali (sudah tercermin pada pos setoran tabungan / tanpa tanggal tercatat). Saldo Awal Bulan = akumulasi seluruh transaksi tercatat sebelum bulan ini (dihitung dari data, bukan reset ke 0).</div>';
   html += '</div>';
-  // Dana alokasi (dari atur keuangan)
-  const dk = (DB.koperasi && DB.koperasi.aturKeuangan && DB.koperasi.aturKeuangan.dana) || {};
-  const dpools = (DB.koperasi && DB.koperasi.aturKeuangan && DB.koperasi.aturKeuangan.pools) || [];
-  if(dpools.length){
-    const totalDana = dpools.reduce((s,p)=>s+(Number(dk[p.id])||0),0);
-    html += '<div class="section-label" style="margin-top:14px;">Dana Alokasi (dari margin angsuran)</div>';
-    html += '<div class="stat-grid cols-4" style="margin-bottom:8px;">';
-    dpools.forEach(p=>{
-      const v = Number(dk[p.id])||0;
-      html += '<div class="stat-box"><div class="n mono" style="font-size:13px;">'+rupiah(v)+'</div><div class="l">'+escapeHtml(String(p.label||p.id))+' ('+(Number(p.persen)||0)+'%)</div></div>';
-    });
-    html += '<div class="stat-box stat-primary"><div class="n mono" style="font-size:13px;">'+rupiah(totalDana)+'</div><div class="l">Total Dana Alokasi</div></div>';
-    html += '</div>';
-    html += '<div class="hint" style="margin-top:0;font-size:11px;line-height:1.5;">Saldo dana ini dihitung dari alokasi margin angsuran (pengaturan keuangan), bukan saldo kas tunai.</div>';
-  }
-
   return html;
   }
 
