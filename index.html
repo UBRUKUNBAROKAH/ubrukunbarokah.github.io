@@ -1505,7 +1505,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v124';
+const APP_BUILD = 'v125';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -4221,6 +4221,12 @@ function _kasAdminHitungDariCatatan(){
       saldo[o] += (Number(s.jumlah)||0);
     }
   });
+  (DB.hutangKoor||[]).forEach(h=>{
+    const o = h.dibayarOleh;
+    if(o && adminIds.has(o) && h.status==='lunas'){
+      saldo[o] -= (Number(h.dibayar||h.jumlah)||0);
+    }
+  });
   // sisanya (transaksi lama tanpa admin) masukkan ke "u_admin" (Belum diketahui)
   const totalData = _kasTotalData();
   const totKoor = (DB.users||[]).filter(u=>u.role==='koordinator').reduce((s,u)=>s+kasKoordinator(u.id),0);
@@ -4233,7 +4239,7 @@ function _kasAdminHitungDariCatatan(){
 }
 function _kasAdminDetail(adminId){
   // Rincian sumber saldo admin dari catatan aplikasi (bukan uang fisik, tapi transaksi tercatat).
-  const d = { setorTab:0, tarikTab:0, angsuran:0, pencairan:0, setoranKoor:0, items:[], net:0 };
+  const d = { setorTab:0, tarikTab:0, angsuran:0, pencairan:0, setoranKoor:0, bayarHutangKoor:0, items:[], net:0 };
   if(adminId==='u_admin') return d; // "Belum diketahui" = sisa transaksi lama, bukan pelaku transaksi
   const add = (tipe, tanggal, ket, jumlah, arah) => {
     d.items.push({tipe, tanggal: tanggal||'', ket, jumlah:Number(jumlah)||0, arah});
@@ -4268,8 +4274,14 @@ function _kasAdminDetail(adminId){
     d.setoranKoor += j;
     add('Terima setoran koordinator', s.tanggal, ((userById(setoranOlehOf(s))||{}).nama||'-')+' · '+(sumberSetoranInfo(s).ket||''), j, '+');
   });
+  (DB.hutangKoor||[]).forEach(h=>{
+    if(h.dibayarOleh!==adminId || h.status!=='lunas') return;
+    const j = Number(h.dibayar||h.jumlah)||0;
+    d.bayarHutangKoor += j;
+    add('Bayar hutang ke koordinator', h.waktuLunas || h.tanggal, ((userById(h.koorId)||{}).nama||'-')+' · '+(h.keterangan||'Hutang koordinator'), j, '-');
+  });
   d.items.sort((a,b)=> new Date(b.tanggal||0) - new Date(a.tanggal||0));
-  d.net = d.setorTab - d.tarikTab + d.angsuran - d.pencairan + d.setoranKoor;
+  d.net = d.setorTab - d.tarikTab + d.angsuran - d.pencairan + d.setoranKoor - d.bayarHutangKoor;
   return d;
 }
 function openKasAdminDetailModal(adminId){
@@ -4313,6 +4325,7 @@ function openKasAdminDetailModal(adminId){
     ['Angsuran diterima (masuk)', d.angsuran, 'var(--ok)'],
     ['Pencairan pembiayaan (keluar)', -d.pencairan, 'var(--danger)'],
     ['Terima setoran dari koordinator (masuk)', d.setoranKoor, 'var(--ok)'],
+    ['Bayar hutang ke koordinator (keluar)', -d.bayarHutangKoor, 'var(--danger)'],
   ];
   const list = d.items.slice(0,40).map(it=>`
     <div class="list-row" style="padding:9px 0;align-items:flex-start;gap:10px;">
@@ -4544,19 +4557,25 @@ async function bayarHutangKoorUI(hutangId){
   const h = (DB.hutangKoor||[]).find(x=>x.id===hutangId);
   if(!h || h.status==='lunas') return;
   const sisa = h.jumlah - (h.dibayar||0);
-  confirmDialog('Bayar hutang ke koordinator?', rupiah(sisa)+' ke '+userById(h.koorId).nama, 'warning', async ()=>{
+  const s = getSession();
+  const adm = (s && s.role==='admin') ? s : null;
+  if(!adm){ toast('Hanya admin yang bisa mencatat pembayaran hutang.'); return; }
+  const namaAdmin = adm.nama || adm.username || 'Admin';
+  confirmDialog('Bayar hutang ke koordinator?', rupiah(sisa)+' ke '+userById(h.koorId).nama+'<br><span style="color:var(--muted);font-size:12px;">Dicatat dibayar oleh: '+escapeHtml(String(namaAdmin))+' (uang admin berkurang)</span>', 'warning', async ()=>{
     toast('Menyimpan...');
     h.dibayar = h.jumlah;
     h.status = 'lunas';
     h.waktuLunas = nowISO();
+    h.dibayarOleh = adm.userId;
     if(SUPABASE_ENABLED){
       const { error } = await upsertToSupabase(TABLES.hutang_koordinator, toSnake(h));
       if(error) console.error('Gagal update hutang koordinator di Supabase:', error);
     }
     persist();
-    addLog('Bayar hutang koordinator', rupiah(sisa)+' ke '+userById(h.koorId).nama);
+    addLog('Bayar hutang koordinator', rupiah(sisa)+' ke '+userById(h.koorId).nama+' (dibayar oleh '+namaAdmin+')');
     notifUserWA(h.koorId, waHeader('HUTANG ADMIN TELAH DIBAYAR')
       + 'Nominal : ' + rupiah(sisa)
+      + '\nDibayar oleh : ' + namaAdmin
       + '\nStatus : LUNAS'
       + '\nWaktu Pembayaran : ' + waTanggal()
       + waFooter());
