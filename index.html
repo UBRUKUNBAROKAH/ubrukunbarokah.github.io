@@ -1505,7 +1505,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v131';
+const APP_BUILD = 'v132';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -2394,6 +2394,7 @@ function persist() {
 
 // ---- Immediate persist (bypasses debounce, waits for confirmation) ----
 async function persistNow() {
+  if (!DB_LOADED) return { ok: false, err: new Error('Data belum dimuat. Muat ulang halaman.') };
   if (_syncTimeout) { clearTimeout(_syncTimeout); _syncTimeout = null; }
   try {
     await syncAllToSupabase();
