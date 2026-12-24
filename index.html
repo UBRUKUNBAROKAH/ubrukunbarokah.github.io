@@ -1505,7 +1505,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v123';
+const APP_BUILD = 'v124';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -5082,7 +5082,8 @@ function renderAdminBeranda(user){
   const totalAngsuranDiterima = DB.pembiayaan.reduce((s,p)=>s+(p.riwayatAngsuran||[]).reduce((a,x)=>a+x.jumlah,0),0);
   const neracaNow = computeNeraca();
   const totalAset = neracaNow.totalAset;
-  const kasTangan = neracaNow.kas;
+  const kasTangan = _kasTotalData();
+  const kasNeraca = neracaNow.kas;
   const piutangNow = neracaNow.piutang;
   const hariIni = hariIniStr();
   const setorHariIni = (DB.tabunganTx||[]).filter(x=>String(x.tanggal||'').slice(0,10)===hariIni && x.tipe==='setor').reduce((s,x)=>s+(Number(x.jumlah)||0),0);
@@ -5174,7 +5175,7 @@ function renderAdminBeranda(user){
       <div class="stat-box stat-primary"><div class="ic-badge">${ICONS.finance}</div><div class="n mono">${rupiah(totalNilaiSaham)}</div><div class="l">Nilai saham</div></div>
       <div class="stat-box stat-primary"><div class="ic-badge">${ICONS.users}</div><div class="n">${totalAnggota}</div><div class="l">Anggota nasabah</div></div>
     </div>
-    <div class="hint" style="text-align:center;margin-top:6px;font-size:11px;">Total Aset (Neraca) ${rupiah(totalAset)} = Kas ${rupiah(kasTangan)} + Piutang ${rupiah(piutangNow)}</div>
+    <div class="hint" style="text-align:center;margin-top:6px;font-size:11px;">Kas (data transaksi) ${rupiah(kasTangan)} · Kas neraca ${rupiah(kasNeraca)} · Piutang ${rupiah(piutangNow)}</div>
     <div style="text-align:center;margin:10px 0 4px;">
       <button class="btn btn-outline btn-sm" onclick="currentSubState.berandaShowAllStats=${showAllStats?'false':'true'};renderContent();">${showAllStats?'Sembunyikan detail':'Lihat detail statistik'} ${ICONS[showAllStats?'up':'down']}</button>
     </div>
