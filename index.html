@@ -1506,7 +1506,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v143';
+const APP_BUILD = 'v144';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -2555,15 +2555,12 @@ async function syncAllToSupabase() {
   // Setoran angsuran (di_koordinator) disimpan via info agar ikut tersinkron
   // tanpa kolom baru di tabel setoran (yang tidak punya kolom jenis).
   try{
-    const { data: srvPg } = await supabaseClient.from(TABLES.pengaturan_koperasi).select('info').eq('id','koperasi').single();
-    const srvArr = (srvPg && srvPg.info && Array.isArray(srvPg.info.setoranAnsur)) ? srvPg.info.setoranAnsur : [];
-    const mapAnsur = new Map();
-    srvArr.forEach(r=>{ if(r && r.id) mapAnsur.set(r.id, r); });
-    (DB.setoran||[]).filter(s=>s.jenis==='angsuran').forEach(s=>{
-      const rec = {id:s.id, userId:s.userId, pembiayaanId:s.pembiayaanId, jumlah:s.jumlah, keterangan:s.keterangan, tanggal:s.tanggal, dibuatPada:(s.dibuatPada||null), dibuatoleh:setoranOlehOf(s), status:s.status, dikonfirmasioleh:(s.dikonfirmasiOleh||s.dikonfirmasioleh||null), waktuKonfirmasi:s.waktuKonfirmasi};
-      mapAnsur.set(s.id, rec);
-    });
-    const mergedAnsur = [...mapAnsur.values()];
+    // Local adalah sumber utama (sudah dihidrasi dari server saat load). 
+    // Jangan union dengan server agar penghapusan lokal tidak "hidup lagi".
+    const localAnsur = (DB.setoran||[]).filter(s=>s.jenis==='angsuran');
+    const mergedAnsur = localAnsur.map(s=>({
+      id:s.id, userId:s.userId, pembiayaanId:s.pembiayaanId, jumlah:s.jumlah, keterangan:s.keterangan, tanggal:s.tanggal, dibuatPada:(s.dibuatPada||null), dibuatoleh:setoranOlehOf(s), status:s.status, dikonfirmasioleh:(s.dikonfirmasiOleh||s.dikonfirmasioleh||null), waktuKonfirmasi:s.waktuKonfirmasi
+    }));
     if(!DB.koperasi.info) DB.koperasi.info = {};
     if(mergedAnsur.length) DB.koperasi.info.setoranAnsur = mergedAnsur;
     else delete DB.koperasi.info.setoranAnsur;
@@ -3694,17 +3691,12 @@ async function confirmSetoran(setoranId){
     } else {
       // Setoran angsuran disimpan di pengaturan_koperasi.info.setoranAnsur (bukan tabel setoran).
       try{
-        const { data: srvPg, error: readErr } = await supabaseClient.from(TABLES.pengaturan_koperasi).select('info').eq('id','koperasi').single();
-        if(readErr) throw readErr;
-        const srvArr = (srvPg && srvPg.info && Array.isArray(srvPg.info.setoranAnsur)) ? srvPg.info.setoranAnsur : [];
-        const mapAnsur = new Map();
-        srvArr.forEach(r=>{ if(r && r.id) mapAnsur.set(r.id, r); });
-        (DB.setoran||[]).filter(x=>x.jenis==='angsuran').forEach(x=>{
-          const rec = {id:x.id, userId:x.userId, pembiayaanId:x.pembiayaanId, jumlah:x.jumlah, keterangan:x.keterangan, tanggal:x.tanggal, dibuatPada:(x.dibuatPada||null), dibuatoleh:setoranOlehOf(x), status:x.status, dikonfirmasioleh:(x.dikonfirmasiOleh||x.dikonfirmasioleh||null), waktuKonfirmasi:x.waktuKonfirmasi};
-          mapAnsur.set(x.id, rec);
-        });
+        const localAnsur = (DB.setoran||[]).filter(x=>x.jenis==='angsuran');
+        const mergedAnsur = localAnsur.map(x=>({
+          id:x.id, userId:x.userId, pembiayaanId:x.pembiayaanId, jumlah:x.jumlah, keterangan:x.keterangan, tanggal:x.tanggal, dibuatPada:(x.dibuatPada||null), dibuatoleh:setoranOlehOf(x), status:x.status, dikonfirmasioleh:(x.dikonfirmasiOleh||x.dikonfirmasioleh||null), waktuKonfirmasi:x.waktuKonfirmasi
+        }));
         if(!DB.koperasi.info) DB.koperasi.info = {};
-        DB.koperasi.info.setoranAnsur = [...mapAnsur.values()];
+        DB.koperasi.info.setoranAnsur = mergedAnsur;
         const pg = {
           id: 'koperasi',
           nama: DB.koperasi.nama,
@@ -4782,7 +4774,7 @@ function hapusAngsuran(pembId, angsuranId){
   confirmDialog('Hapus data angsuran ini?', ket, 'danger',
     ()=>{ hapusAngsuranProses(pembId, angsuranId); }, 'Ya, hapus');
 }
-function hapusAngsuranProses(pembId, angsuranId){
+async function hapusAngsuranProses(pembId, angsuranId){
   const p = DB.pembiayaan.find(x=>x.id===pembId);
   if(!p) return;
   const idx = (p.riwayatAngsuran||[]).findIndex(x=>x.id===angsuranId);
@@ -4792,14 +4784,26 @@ function hapusAngsuranProses(pembId, angsuranId){
   // Hapus record setoran pasangan agar kas koordinator & daftar setoran tidak dobel
   let hapusSetoran = 0;
   DB.setoran = (DB.setoran||[]).filter(st=>{
-    const cocok = st.jenis==='angsuran' && st.pembiayaanId===p.id && String(st.tanggal||'')===String(a.tanggal||'') && (st.jumlah===a.jumlah);
+    const cocok = st.jenis==='angsuran' && st.pembiayaanId===p.id && String(st.tanggal||'')===String(a.tanggal||'') && (Number(st.jumlah)===Number(a.jumlah));
     if(cocok) hapusSetoran++;
-    return !cococ;
+    return !cocok;
   });
+  // pastikan juga terhapus dari sumber setoranAnsur (agar tidak hidup lagi saat sync)
+  try{
+    if(DB.koperasi && DB.koperasi.info && Array.isArray(DB.koperasi.info.setoranAnsur)){
+      const before = DB.koperasi.info.setoranAnsur.length;
+      DB.koperasi.info.setoranAnsur = DB.koperasi.info.setoranAnsur.filter(st=>{
+        const cocok = st && st.pembiayaanId===p.id && String(st.tanggal||'')===String(a.tanggal||'') && (Number(st.jumlah)===Number(a.jumlah));
+        return !cocok;
+      });
+      hapusSetoran = Math.max(hapusSetoran, before - DB.koperasi.info.setoranAnsur.length);
+    }
+  }catch(e){}
   batalkanAlokasiShu(p);
   const r = rekomputasiPembiayaan(p);
-  persist();
+  const hasil = await persistNow();
   addLog('Hapus angsuran', pembUser(p).nama + ' - AKAD ' + (nomorAkadOf(p)||'-') + ' - ' + rupiah(a.jumlah) + ' tanggal ' + String(a.tanggal||'').slice(0,10) + ' | sisa tagihan ' + rupiah(r.sisaTagihan), a.tanggal);
+  if(!hasil.ok){ toast('Angsuran dihapus di tampilan, tapi gagal simpan ke server: '+((hasil.err&&hasil.err.message)||'coba lagi')); renderContent(); return; }
   bigSuccess('Angsuran dihapus');
   renderContent();
   if(hapusSetoran) toast('Record setoran terkait ikut dihapus (' + hapusSetoran + ')');
