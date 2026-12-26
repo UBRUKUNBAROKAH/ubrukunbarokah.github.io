@@ -1506,7 +1506,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v146';
+const APP_BUILD = 'v147';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -10286,12 +10286,16 @@ function renderAdminSaham(user){
   const totalNilaiAwal = ksForStats.reduce((s,k)=>{ const j=jns.find(j=>j.id===k.jenisId); return s+(j?k.lembar*(j.nominalPerLembar||0):0); },0);
   const totalNilaiSesudah = ksForStats.reduce((s,k)=>{ const j=jns.find(j=>j.id===k.jenisId); return s+(j?k.lembar*nilaiSahamPerLembar(j):0); },0);
   const pctPemupukan = DB.koperasi.saham.pemupukanPersen||0;
+  const totalPemupukanRp = totalNilaiSesudah - totalNilaiAwal;
   return `
     <div style="position:sticky;top:var(--header-h,76px);z-index:6;background:var(--bg);padding:2px 0 4px;margin-bottom:10px;">
     <div class="page-title" style="margin:0 0 10px;">Saham<span class="sub">Kepemilikan saham &middot; Pemupukan ${pctPemupukan}%</span></div>
     <div class="stat-grid" style="margin-bottom:10px;">
-      <div class="stat-box stat-info"><div class="n mono">${rupiah(totalNilaiAwal)}</div><div class="l">Total nilai saham (awal)</div></div>
-      <div class="stat-box stat-gold"><div class="n mono">${rupiah(totalNilaiSesudah)}</div><div class="l">Total nilai saham (sesudah pemupukan${pctPemupukan?' '+pctPemupukan+'%':''})</div></div>
+      <div class="stat-box stat-info"><div class="n mono">${rupiah(totalNilaiAwal)}</div><div class="l">Total pokok (nilai awal)</div></div>
+      <div class="stat-box stat-primary"><div class="n mono">${rupiah(totalPemupukanRp)}</div><div class="l">Total pemupukan (${pctPemupukan}%)</div></div>
+    </div>
+    <div class="stat-grid" style="margin-bottom:10px;">
+      <div class="stat-box stat-gold" style="grid-column:1/-1;"><div class="n mono">${rupiah(totalNilaiSesudah)}</div><div class="l">Total nilai saham (pokok + pemupukan)</div></div>
     </div>
     <div class="stat-grid" style="margin-bottom:10px;">
       ${jns.map(j=>{
