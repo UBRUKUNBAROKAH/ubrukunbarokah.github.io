@@ -10320,7 +10320,8 @@ function renderAdminSaham(user){
       <button class="btn btn-outline btn-compact" onclick="openExportModal('saham')" title="Export">${ICONS.download}</button>
       <button class="btn btn-outline btn-compact" onclick="openImportModal('saham')" title="Import CSV">${ICONS.upload}</button>
       <button class="btn btn-primary btn-compact" onclick="bukaPemilikSahamBaru()">${ICONS.plus} Tambah</button>
-    </div> ? `<div class="card" style="padding:6px 18px;">${emptyRow(kelFilter ? 'Tidak ada pemilik saham di kelompok ini' : 'Belum ada pemilik saham')}</div>` :
+    </div>
+    ${!daftarPemilik.length ? `<div class="card" style="padding:6px 18px;">${emptyRow(kelFilter ? 'Tidak ada pemilik saham di kelompok ini' : 'Belum ada pemilik saham')}</div>` :
       kelFilter ? `
       <div class="card" style="padding:6px 18px;">
         ${daftarPemilik.map((nama,i)=>{
