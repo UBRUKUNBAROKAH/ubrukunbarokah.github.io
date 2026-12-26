@@ -1506,7 +1506,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v149';
+const APP_BUILD = 'v150';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -10291,9 +10291,9 @@ function renderAdminSaham(user){
     <div style="position:sticky;top:var(--header-h,76px);z-index:6;background:var(--bg);padding:2px 0 4px;margin-bottom:6px;">
     <div class="page-title" style="margin:0 0 8px;">Saham<span class="sub">Kepemilikan saham &middot; Pemupukan ${pctPemupukan}%</span></div>
     <div class="stat-grid" style="margin-bottom:6px;">
-      <div class="stat-box stat-info"><div class="n mono">${rupiah(totalNilaiAwal)}</div><div class="l">Total pokok</div></div>
-      <div class="stat-box stat-primary"><div class="n mono">${rupiah(totalPemupukanRp)}</div><div class="l">Pemupukan (${pctPemupukan}%)</div></div>
-      <div class="stat-box stat-gold"><div class="n mono">${rupiah(totalNilaiSesudah)}</div><div class="l">Total nilai saham</div></div>
+      <div class="stat-box stat-info"><div class="n mono" style="font-size:20px;font-weight:800;">${rupiah(totalNilaiAwal)}</div><div class="l">Total pokok</div></div>
+      <div class="stat-box stat-primary"><div class="n mono" style="font-size:20px;font-weight:800;">${rupiah(totalPemupukanRp)}</div><div class="l">Pemupukan (${pctPemupukan}%)</div></div>
+      <div class="stat-box stat-gold"><div class="n mono" style="font-size:20px;font-weight:800;">${rupiah(totalNilaiSesudah)}</div><div class="l">Total nilai saham</div></div>
     </div>
     </div>
     <div class="stat-grid" style="margin-bottom:8px;">
