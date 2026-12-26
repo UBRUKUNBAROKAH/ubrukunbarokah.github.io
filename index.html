@@ -1506,7 +1506,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v147';
+const APP_BUILD = 'v148';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -10328,10 +10328,12 @@ function renderAdminSaham(user){
       <div class="card" style="padding:6px 18px;">
         ${daftarPemilik.map((nama,i)=>{
           const holdings = ks.filter(k=>k.nama===nama);
+          const totalPokok = holdings.reduce((s,k)=>{ const j=jns.find(j=>j.id===k.jenisId); return s+(j?k.lembar*(j.nominalPerLembar||0):0); },0);
           const total = holdings.reduce((s,k)=>{ const j=jns.find(j=>j.id===k.jenisId); return s+(j?k.lembar*nilaiSahamPerLembar(j):0); },0);
+          const totalPupuk = total - totalPokok;
           return `<div class="list-row"${i>0?' style="border-top:1px dashed var(--border);"':''}>
             <div class="row-num">${i+1}</div>
-            <div class="info" style="cursor:pointer;" onclick="go('admin_saham_certificate',{namaSaham:'${nama}'})"><div class="title">${nama}</div><div class="sub" style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;align-items:center;">${holdings.map(k=>{ const j=jns.find(j=>j.id===k.jenisId); return `<span style="font-size:10px;background:var(--primary-soft);padding:2px 8px;border-radius:4px;">${j?j.nama:'-'}: ${k.lembar}</span>`; }).join('')}</div></div>
+            <div class="info" style="cursor:pointer;" onclick="go('admin_saham_certificate',{namaSaham:'${nama}'})"><div class="title">${nama}</div><div class="sub" style="margin-top:2px;font-size:11px;color:var(--muted);">Pokok ${rupiah(totalPokok)} &middot; Pemupukan ${rupiah(totalPupuk)}</div><div class="sub" style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;align-items:center;">${holdings.map(k=>{ const j=jns.find(j=>j.id===k.jenisId); return `<span style="font-size:10px;background:var(--primary-soft);padding:2px 8px;border-radius:4px;">${j?j.nama:'-'}: ${k.lembar}</span>`; }).join('')}</div></div>
             <div style="display:flex;align-items:center;gap:6px;"><div class="amt mono">${rupiah(total)}</div><button class="icon-btn-sm ic-primary" onclick="event.stopPropagation();editKepemilikanSaham('${nama}')">✎</button></div>
           </div>`;
         }).join('')}
@@ -10344,10 +10346,12 @@ function renderAdminSaham(user){
         ${g.items.map(nama=>{
           i++;
           const holdings = ks.filter(k=>k.nama===nama);
+          const totalPokok = holdings.reduce((s,k)=>{ const j=jns.find(j=>j.id===k.jenisId); return s+(j?k.lembar*(j.nominalPerLembar||0):0); },0);
           const total = holdings.reduce((s,k)=>{ const j=jns.find(j=>j.id===k.jenisId); return s+(j?k.lembar*nilaiSahamPerLembar(j):0); },0);
+          const totalPupuk = total - totalPokok;
           return `<div class="list-row"${i>1?' style="border-top:1px dashed var(--border);"':''}>
             <div class="row-num">${i}</div>
-            <div class="info" style="cursor:pointer;" onclick="go('admin_saham_certificate',{namaSaham:'${nama}'})"><div class="title">${nama}</div><div class="sub" style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;align-items:center;">${holdings.map(k=>{ const j=jns.find(j=>j.id===k.jenisId); return `<span style="font-size:10px;background:var(--primary-soft);padding:2px 8px;border-radius:4px;">${j?j.nama:'-'}: ${k.lembar}</span>`; }).join('')}</div></div>
+            <div class="info" style="cursor:pointer;" onclick="go('admin_saham_certificate',{namaSaham:'${nama}'})"><div class="title">${nama}</div><div class="sub" style="margin-top:2px;font-size:11px;color:var(--muted);">Pokok ${rupiah(totalPokok)} &middot; Pemupukan ${rupiah(totalPupuk)}</div><div class="sub" style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;align-items:center;">${holdings.map(k=>{ const j=jns.find(j=>j.id===k.jenisId); return `<span style="font-size:10px;background:var(--primary-soft);padding:2px 8px;border-radius:4px;">${j?j.nama:'-'}: ${k.lembar}</span>`; }).join('')}</div></div>
             <div style="display:flex;align-items:center;gap:6px;"><div class="amt mono">${rupiah(total)}</div><button class="icon-btn-sm ic-primary" onclick="event.stopPropagation();editKepemilikanSaham('${nama}')">✎</button></div>
           </div>`;
         }).join('')}
@@ -10457,7 +10461,10 @@ function buildSertifikatCert(nama){
   const kodeKop = (namaKop.match(/[A-Za-z]+/g)||['KOP']).map(w=>w[0]).join('').toUpperCase().slice(0,4) || 'KOP';
   const nomorSertifikat = sertifikatNomor(nama, kodeKop);
   const logoHtml = tampilLogo && DB.koperasi.iconImage ? '<div style="margin-bottom:14px;"><img src="'+DB.koperasi.iconImage+'" style="width:88px;height:88px;border-radius:50%;object-fit:cover;border:3px solid '+warnaBorder+';box-shadow:0 0 0 6px '+warnaBorder+'22;"></div>' : '';
+  const totalPokok = holdings.reduce((s,k)=>{ const j=jns.find(j=>j.id===k.jenisId); return s+(j?k.lembar*(j.nominalPerLembar||0):0); },0);
   const total = holdings.reduce((s,k)=>{ const j=jns.find(j=>j.id===k.jenisId); return s+(j?k.lembar*nilaiSahamPerLembar(j):0); },0);
+  const totalPupuk = total - totalPokok;
+  const pctPemupukan = DB.koperasi.saham.pemupukanPersen||0;
   const totalLembar = holdings.reduce((s,k)=>{ const j=jns.find(j=>j.id===k.jenisId); return s+(j?k.lembar:0); },0);
   const itemsHtml = holdings.map((k,i)=>{
     const j = jns.find(j=>j.id===k.jenisId);
@@ -10483,6 +10490,7 @@ function buildSertifikatCert(nama){
     <div style="text-align:left;">
       <div style="font-family:'Sora',sans-serif;font-weight:700;font-size:11px;letter-spacing:1.6px;color:${warnaJudul};">TOTAL NILAI SAHAM</div>
       <div style="font-family:'Plus Jakarta Sans',sans-serif;font-size:9.5px;color:#8a8272;margin-top:2px;">${totalLembar} lembar keseluruhan</div>
+      <div style="font-family:'Plus Jakarta Sans',sans-serif;font-size:9px;color:#8a8272;margin-top:4px;">Pokok ${rupiah(totalPokok)} &middot; Pemupukan ${pctPemupukan}% ${rupiah(totalPupuk)}</div>
     </div>
     <span style="font-family:'Playfair Display',serif;font-weight:800;font-size:22px;color:${warnaJudul};">${rupiah(total)}</span>
   </div>`;
