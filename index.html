@@ -1506,7 +1506,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v155';
+const APP_BUILD = 'v156';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -10012,6 +10012,57 @@ function renderAdminMpps(user){
   html += renderMppsTab();
   return html;
 }
+function exportMppsPdfPerKelompok(){
+  const tahun = String(currentSubState.mppsTahun || new Date().getFullYear());
+  const cfg = getMppsConfig(tahun);
+  const md = mppsYearData(tahun);
+  const totalMargin = md.totalMargin;
+  const zakat = Number(cfg.zakat)||0;
+  const penyusutan = Number(cfg.penyusutan)||0;
+  const pelaporan = Number(cfg.pelaporan)||0;
+  const mpps = Number(cfg.mpps)||0;
+  const totalPotongan = zakat + penyusutan + pelaporan + mpps;
+  const labaBersih = Math.max(0, totalMargin - totalPotongan);
+  const pengurusPersen = Math.max(0, Math.min(100, Number(cfg.pengurusPersen)||0));
+  const bagianPengurus = Math.round(labaBersih * pengurusPersen / 100);
+  const bagianSaham = labaBersih - bagianPengurus;
+  const jns = DB.koperasi.saham.jenis||[];
+  const ks = DB.kepemilikanSaham||[];
+  const owners = hitungShuSahamOwners(bagianSaham, jns, ks);
+  const ownerList = Object.keys(owners).sort((a,b)=>a.localeCompare(b));
+  const groups = groupByKelompokId(ownerList, function(n){ return ownerKelompokId(n); });
+  if(!groups.length){ toast('Belum ada data pemegang saham'); return; }
+  const { jsPDF } = window.jspdf;
+  const orgName = (DB.koperasi && DB.koperasi.nama) || 'UB Rukun Barokah';
+  const tgl = new Date().toLocaleString('id-ID', {day:'2-digit',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  const fmt = v=>rupiah(v||0);
+  groups.forEach((g, idx)=>{
+    setTimeout(()=>{
+      const doc = new jsPDF({ format:'a4' });
+      pdfKop(doc, orgName, 'MPPS / RAT SHU SAHAM \u2014 TAHUN ' + tahun);
+      doc.setFontSize(8.5);
+      doc.setTextColor(90);
+      doc.text('Kelompok: ' + g.nama + '   |   Dicetak: ' + tgl, 14, 28.5);
+      doc.setFontSize(8);
+      doc.text('Total margin: '+fmt(totalMargin)+'  |  Pengurang: '+fmt(totalPotongan)+'  |  Laba bersih: '+fmt(labaBersih)+'  |  Bagian saham ('+(100-pengurusPersen)+'%): '+fmt(bagianSaham), 14, 33.5);
+      doc.setTextColor(0);
+      const rows = g.items.map((n,i)=>[i+1, n, fmt(Math.round(owners[n]||0))]);
+      const totalKel = g.items.reduce((s,n)=>s+Math.round(owners[n]||0),0);
+      rows.push(['', 'TOTAL', fmt(totalKel)]);
+      doc.autoTable({
+        head: [['No','Nama Pemilik Saham','SHU Saham']],
+        body: rows,
+        startY: 38,
+        styles:{ fontSize:9, cellPadding:3 },
+        headStyles:{ fillColor:[11,61,46], textColor:255 },
+        alternateRowStyles:{ fillColor:[244,248,244] },
+        columnStyles:{ 0:{cellWidth:12}, 2:{halign:'right', cellWidth:40} }
+      });
+      doc.save(sanitizeFileName('MPPS SHU Saham '+tahun+' Kelompok '+g.nama) + '.pdf');
+      if(idx===groups.length-1) toast(groups.length>1 ? 'Semua file PDF berhasil diunduh ('+groups.length+' kelompok)' : 'File PDF berhasil diunduh');
+    }, idx*400);
+  });
+}
 function renderMppsTab(){
   const tahun = String(currentSubState.mppsTahun || new Date().getFullYear());
   const cfg = getMppsConfig(tahun);
@@ -10069,8 +10120,7 @@ function renderMppsTab(){
   html += '</div>';
 
   html += '<div class="card" style="padding:14px 16px;margin-bottom:10px;">';
-  html += '<div style="font-weight:800;font-size:14px;margin-bottom:2px;">Pembagian ke Pemegang Saham</div>';
-  html += '<div class="hint" style="margin:0 0 8px;font-size:11.5px;line-height:1.5;">Dibagi proporsional berdasarkan kepemilikan/bobot saham (sesuai pengaturan SHU Saham). '+ownerList.length+' penerima, total '+fmt(totalOwner)+'.</div>';
+  html += '<div class="flex-between" style="gap:8px;align-items:flex-start;margin-bottom:4px;"><div style="min-width:0;"><div style="font-weight:800;font-size:14px;">Pembagian ke Pemegang Saham</div><div class="hint" style="margin:2px 0 0;font-size:11.5px;line-height:1.5;">Dibagi proporsional berdasarkan kepemilikan/bobot saham. '+ownerList.length+' penerima, total '+fmt(totalOwner)+'.</div></div><button class="btn btn-outline btn-sm" style="flex-shrink:0;" onclick="exportMppsPdfPerKelompok()">PDF per kelompok</button></div>';
   if(!ownerList.length){
     html += '<div class="hint">Belum ada pemilik saham.</div>';
   } else {
