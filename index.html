@@ -1506,7 +1506,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v152';
+const APP_BUILD = 'v153';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -10047,10 +10047,10 @@ function renderMppsTab(){
 
   html += '<div class="card" style="padding:14px 16px;margin-bottom:10px;">';
   html += '<div style="font-weight:800;font-size:14px;margin-bottom:8px;">Pengurang (Laba Rugi)</div>';
-  html += '<div class="form-row"><label>Zakat</label><input type="text" inputmode="numeric" id="mpps-zakat" value="'+(zakat?String(zakat):'0')+'" oninput="this.value=this.value.replace(/[^0-9]/g,\'\')"></div>';
-  html += '<div class="form-row"><label>Penyusutan</label><input type="text" inputmode="numeric" id="mpps-penyusutan" value="'+(penyusutan?String(penyusutan):'0')+'" oninput="this.value=this.value.replace(/[^0-9]/g,\'\')"></div>';
-  html += '<div class="form-row"><label>Pelaporan</label><input type="text" inputmode="numeric" id="mpps-pelaporan" value="'+(pelaporan?String(pelaporan):'0')+'" oninput="this.value=this.value.replace(/[^0-9]/g,\'\')"></div>';
-  html += '<div class="form-row"><label>MPPS</label><input type="text" inputmode="numeric" id="mpps-mpps" value="'+(mpps?String(mpps):'0')+'" oninput="this.value=this.value.replace(/[^0-9]/g,\'\')"></div>';
+  html += '<div class="form-row"><label>Zakat (Rp)</label><input type="text" inputmode="numeric" id="mpps-zakat" value="'+(zakat?String(zakat):'0')+'" oninput="this.value=this.value.replace(/[^0-9]/g,\'\')"></div>';
+  html += '<div class="form-row"><label>Penyusutan (Rp)</label><input type="text" inputmode="numeric" id="mpps-penyusutan" value="'+(penyusutan?String(penyusutan):'0')+'" oninput="this.value=this.value.replace(/[^0-9]/g,\'\')"></div>';
+  html += '<div class="form-row"><label>Pelaporan (Rp)</label><input type="text" inputmode="numeric" id="mpps-pelaporan" value="'+(pelaporan?String(pelaporan):'0')+'" oninput="this.value=this.value.replace(/[^0-9]/g,\'\')"></div>';
+  html += '<div class="form-row"><label>MPPS (Rp)</label><input type="text" inputmode="numeric" id="mpps-mpps" value="'+(mpps?String(mpps):'0')+'" oninput="this.value=this.value.replace(/[^0-9]/g,\'\')"></div>';
   html += '<div class="form-row"><label>Bagian pengurus (%)</label><input type="number" id="mpps-pengurus" value="'+pengurusPersen+'" min="0" max="100" step="1"></div>';
   html += '<div class="hint" style="margin:0 0 8px;font-size:11px;">Nilai pengurang diisi manual (sesuai perhitungan Laba Rugi / KAS). Nominal otomatis diambil dari margin angsuran tahun berjalan.</div>';
   html += '<button class="btn btn-primary btn-sm" onclick="simpanMppsConfigUI()">Simpan Perhitungan</button>';
