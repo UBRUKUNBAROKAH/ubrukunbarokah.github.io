@@ -1506,7 +1506,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v150';
+const APP_BUILD = 'v151';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -9902,6 +9902,197 @@ function shuPoolSplit(){
   const bht = Math.round(total * pTab / 100);
   return { bht, saham:total - bht, gabungan:true, total, pTab, dasar:d, hitung };
 }
+function mppsYearData(year){
+  const y = String(year);
+  let totalMargin = 0;
+  (DB.pembiayaan||[]).forEach(p=>{
+    if(p.statusPengajuan!=='approved') return;
+    const margin = marginNominalOf(p);
+    const tenor = Number(p.tenor)||0;
+    if(!margin || !tenor) return;
+    const marginPerAng = margin/tenor;
+    (p.riwayatAngsuran||[]).forEach(a=>{
+      const t = String(a.tanggal||'').slice(0,4);
+      if(t===y) totalMargin += marginPerAng;
+    });
+  });
+  return { year:y, totalMargin: Math.round(totalMargin) };
+}
+function getMppsConfig(year){
+  const info = (DB.koperasi && DB.koperasi.info) || {};
+  const all = info.mpps || {};
+  const y = String(year);
+  const c = all[y] || {};
+  return {
+    zakat: Number(c.zakat)||0,
+    penyusutan: Number(c.penyusutan)||0,
+    pelaporan: Number(c.pelaporan)||0,
+    mpps: Number(c.mpps)||0,
+    pengurusPersen: (c.pengurusPersen==null?20:Number(c.pengurusPersen)),
+    disahkan: !!c.disahkan,
+    disahkanPada: c.disahkanPada||null,
+    disahkanOleh: c.disahkanOleh||null
+  };
+}
+function saveMppsConfig(year, patch){
+  if(!DB.koperasi.info) DB.koperasi.info = {};
+  if(!DB.koperasi.info.mpps) DB.koperasi.info.mpps = {};
+  const y = String(year);
+  const cur = DB.koperasi.info.mpps[y] || {};
+  DB.koperasi.info.mpps[y] = Object.assign({}, cur, patch);
+  return DB.koperasi.info.mpps[y];
+}
+async function simpanMppsConfigUI(){
+  const tahun = String(currentSubState.mppsTahun || new Date().getFullYear());
+  const zakat = Math.max(0, parseIdr(document.getElementById('mpps-zakat')?.value)||0);
+  const penyusutan = Math.max(0, parseIdr(document.getElementById('mpps-penyusutan')?.value)||0);
+  const pelaporan = Math.max(0, parseIdr(document.getElementById('mpps-pelaporan')?.value)||0);
+  const mpps = Math.max(0, parseIdr(document.getElementById('mpps-mpps')?.value)||0);
+  const pengurusPersen = Math.max(0, Math.min(100, Number(document.getElementById('mpps-pengurus')?.value)||0));
+  saveMppsConfig(tahun, { zakat, penyusutan, pelaporan, mpps, pengurusPersen });
+  const res = await persistNow();
+  if(!res.ok){ toast('Gagal simpan: '+((res.err&&res.err.message)||'coba lagi')); return; }
+  addLog('Simpan MPPS/RAT', 'Simpan perhitungan MPPS/RAT tahun '+tahun);
+  bigSuccess('Perhitungan MPPS disimpan');
+  renderContent();
+}
+async function sahkanMppsRAT(){
+  const tahun = String(currentSubState.mppsTahun || new Date().getFullYear());
+  const cfg = getMppsConfig(tahun);
+  const md = mppsYearData(tahun);
+  const totalMargin = md.totalMargin;
+  const totalPotongan = (Number(cfg.zakat)||0)+(Number(cfg.penyusutan)||0)+(Number(cfg.pelaporan)||0)+(Number(cfg.mpps)||0);
+  const labaBersih = Math.max(0, totalMargin - totalPotongan);
+  const pengurusPersen = Math.max(0, Math.min(100, Number(cfg.pengurusPersen)||0));
+  const bagianPengurus = Math.round(labaBersih * pengurusPersen / 100);
+  const bagianSaham = labaBersih - bagianPengurus;
+  const msg = 'Sahkan hasil RAT/MPPS tahun '+tahun+'? Laba bersih '+rupiah(labaBersih)+', pengurus '+rupiah(bagianPengurus)+', pemegang saham '+rupiah(bagianSaham)+'. Snapshot akan disimpan (tidak mengubah saldo).';
+  confirmDialog('Sahkan Hasil RAT?', msg, 'primary', async ()=>{
+    const jns = DB.koperasi.saham.jenis||[];
+    const ks = DB.kepemilikanSaham||[];
+    const owners = hitungShuSahamOwners(bagianSaham, jns, ks);
+    const snapshot = {
+      tahun,
+      totalMargin,
+      zakat:Number(cfg.zakat)||0,
+      penyusutan:Number(cfg.penyusutan)||0,
+      pelaporan:Number(cfg.pelaporan)||0,
+      mpps:Number(cfg.mpps)||0,
+      totalPotongan,
+      labaBersih,
+      pengurusPersen,
+      bagianPengurus,
+      bagianSaham,
+      pemegangSaham: Object.keys(owners).sort((a,b)=>a.localeCompare(b)).map(n=>({nama:n, jumlah:Math.round(owners[n]||0), kelompokId: ownerKelompokId(n)||null})),
+      disahkanPada: new Date().toISOString(),
+      disahkanOleh: (currentUser&&currentUser.id)||null
+    };
+    saveMppsConfig(tahun, { disahkan:true, disahkanPada:snapshot.disahkanPada, disahkanOleh:snapshot.disahkanOleh, snapshot });
+    const res = await persistNow();
+    if(!res.ok){ toast('Gagal simpan: '+((res.err&&res.err.message)||'coba lagi')); return; }
+    addLog('Sahkan MPPS/RAT', 'Mengesahkan hasil MPPS/RAT tahun '+tahun+' (laba bersih '+rupiah(labaBersih)+')');
+    bigSuccess('Hasil RAT disahkan');
+    renderContent();
+  }, 'Ya, sahkan');
+}
+async function batalSahkanMppsRAT(){
+  const tahun = String(currentSubState.mppsTahun || new Date().getFullYear());
+  confirmDialog('Batalkan pengesahan RAT?', 'Status sah untuk tahun '+tahun+' akan dibatalkan (riwayat snapshot tetap ada di data).', 'danger', async ()=>{
+    saveMppsConfig(tahun, { disahkan:false, disahkanPada:null, disahkanOleh:null });
+    const res = await persistNow();
+    if(!res.ok){ toast('Gagal simpan: '+((res.err&&res.err.message)||'coba lagi')); return; }
+    addLog('Batal sah MPPS/RAT', 'Membatalkan pengesahan MPPS/RAT tahun '+tahun);
+    renderContent();
+  }, 'Ya, batalkan');
+}
+function renderMppsTab(){
+  const tahun = String(currentSubState.mppsTahun || new Date().getFullYear());
+  const cfg = getMppsConfig(tahun);
+  const md = mppsYearData(tahun);
+  const totalMargin = md.totalMargin;
+  const zakat = Number(cfg.zakat)||0;
+  const penyusutan = Number(cfg.penyusutan)||0;
+  const pelaporan = Number(cfg.pelaporan)||0;
+  const mpps = Number(cfg.mpps)||0;
+  const totalPotongan = zakat + penyusutan + pelaporan + mpps;
+  const labaBersih = Math.max(0, totalMargin - totalPotongan);
+  const pengurusPersen = Math.max(0, Math.min(100, Number(cfg.pengurusPersen)||0));
+  const bagianPengurus = Math.round(labaBersih * pengurusPersen / 100);
+  const bagianSaham = labaBersih - bagianPengurus;
+  const jns = DB.koperasi.saham.jenis||[];
+  const ks = DB.kepemilikanSaham||[];
+  const owners = hitungShuSahamOwners(bagianSaham, jns, ks);
+  const ownerList = Object.keys(owners).sort((a,b)=>a.localeCompare(b));
+  const totalOwner = ownerList.reduce((s,n)=>s+Math.round(owners[n]||0),0);
+  const tahunOpts = [];
+  const curY = new Date().getFullYear();
+  for(let y=curY+1; y>=curY-5; y--) tahunOpts.push('<option value="'+y+'"'+(String(y)===tahun?' selected':'')+'>'+y+'</option>');
+  const fmt = v=>rupiah(v||0);
+  let html = '';
+  html += '<div class="card" style="padding:14px 16px;margin-bottom:10px;">';
+  html += '<div style="font-weight:800;font-size:14px;margin-bottom:4px;">MPPS / RAT SHU Saham Tahunan</div>';
+  html += '<div class="hint" style="margin:0 0 10px;font-size:12px;line-height:1.5;">Perhitungan SHU Saham per tahun buku (Januari–Desember). SHU Tabungan <b>ditahan</b> (akad Wadi\'ah &amp; kendala piutang bermasalah).</div>';
+  html += '<div class="form-row" style="margin-bottom:8px;"><label>Tahun buku</label><select onchange="currentSubState.mppsTahun=this.value;renderContent();">'+tahunOpts+'</select></div>';
+  html += '<div class="lr-row"><span>Total margin pembiayaan tahun berjalan (Jan–Des)</span><span class="mono" style="font-weight:700;">'+fmt(totalMargin)+'</span></div>';
+  html += '</div>';
+
+  html += '<div class="card" style="padding:14px 16px;margin-bottom:10px;">';
+  html += '<div style="font-weight:800;font-size:14px;margin-bottom:8px;">Pengurang (Laba Rugi)</div>';
+  html += '<div class="form-row"><label>Zakat</label><input type="text" inputmode="numeric" id="mpps-zakat" value="'+(zakat?String(zakat):'0')+'" oninput="this.value=this.value.replace(/[^0-9]/g,\'\')"></div>';
+  html += '<div class="form-row"><label>Penyusutan</label><input type="text" inputmode="numeric" id="mpps-penyusutan" value="'+(penyusutan?String(penyusutan):'0')+'" oninput="this.value=this.value.replace(/[^0-9]/g,\'\')"></div>';
+  html += '<div class="form-row"><label>Pelaporan</label><input type="text" inputmode="numeric" id="mpps-pelaporan" value="'+(pelaporan?String(pelaporan):'0')+'" oninput="this.value=this.value.replace(/[^0-9]/g,\'\')"></div>';
+  html += '<div class="form-row"><label>MPPS</label><input type="text" inputmode="numeric" id="mpps-mpps" value="'+(mpps?String(mpps):'0')+'" oninput="this.value=this.value.replace(/[^0-9]/g,\'\')"></div>';
+  html += '<div class="form-row"><label>Bagian pengurus (%)</label><input type="number" id="mpps-pengurus" value="'+pengurusPersen+'" min="0" max="100" step="1"></div>';
+  html += '<div class="hint" style="margin:0 0 8px;font-size:11px;">Nilai pengurang diisi manual (sesuai perhitungan Laba Rugi / KAS). Nominal otomatis diambil dari margin angsuran tahun berjalan.</div>';
+  html += '<button class="btn btn-primary btn-sm" onclick="simpanMppsConfigUI()">Simpan Perhitungan</button>';
+  html += '</div>';
+
+  html += '<div class="card" style="padding:14px 16px;margin-bottom:10px;">';
+  html += '<div style="font-weight:800;font-size:14px;margin-bottom:6px;">Hasil Perhitungan</div>';
+  html += '<div class="lr-row"><span>Total margin pembiayaan</span><span class="mono" style="font-weight:700;">'+fmt(totalMargin)+'</span></div>';
+  html += '<div class="lr-row"><span>Zakat</span><span class="mono" style="font-weight:700;color:var(--danger);">- '+fmt(zakat)+'</span></div>';
+  html += '<div class="lr-row"><span>Penyusutan</span><span class="mono" style="font-weight:700;color:var(--danger);">- '+fmt(penyusutan)+'</span></div>';
+  html += '<div class="lr-row"><span>Pelaporan</span><span class="mono" style="font-weight:700;color:var(--danger);">- '+fmt(pelaporan)+'</span></div>';
+  html += '<div class="lr-row"><span>MPPS</span><span class="mono" style="font-weight:700;color:var(--danger);">- '+fmt(mpps)+'</span></div>';
+  html += '<div class="lr-row"><span>Total pengurang</span><span class="mono" style="font-weight:700;color:var(--danger);">- '+fmt(totalPotongan)+'</span></div>';
+  html += '<div class="lr-row" style="font-weight:800;"><span>LABA BERSIH</span><span class="mono" style="font-weight:800;color:var(--ok);">'+fmt(labaBersih)+'</span></div>';
+  html += '<div class="lr-row"><span>Bagian pengurus ('+pengurusPersen+'%)</span><span class="mono" style="font-weight:700;">'+fmt(bagianPengurus)+'</span></div>';
+  html += '<div class="lr-row"><span>Bagian pemegang saham ('+(100-pengurusPersen)+'%)</span><span class="mono" style="font-weight:700;">'+fmt(bagianSaham)+'</span></div>';
+  html += '<div class="lr-row"><span>SHU Tabungan</span><span class="mono" style="font-weight:700;color:var(--muted);">DITAHAN</span></div>';
+  html += '</div>';
+
+  html += '<div class="card" style="padding:14px 16px;margin-bottom:10px;">';
+  html += '<div style="font-weight:800;font-size:14px;margin-bottom:2px;">Pembagian ke Pemegang Saham</div>';
+  html += '<div class="hint" style="margin:0 0 8px;font-size:11.5px;line-height:1.5;">Dibagi proporsional berdasarkan kepemilikan/bobot saham (sesuai pengaturan SHU Saham). '+ownerList.length+' penerima, total '+fmt(totalOwner)+'.</div>';
+  if(!ownerList.length){
+    html += '<div class="hint">Belum ada pemilik saham.</div>';
+  } else {
+    const groups = groupByKelompokId(ownerList, function(n){ return ownerKelompokId(n); });
+    groups.forEach(function(g){
+      html += '<div class="section-label" style="margin-top:8px;">'+g.nama+' <span style="font-weight:400;color:var(--muted);">('+g.items.length+')</span></div>';
+      html += '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;">';
+      html += '<thead><tr style="background:var(--primary-soft);"><th style="padding:7px 8px;text-align:left;border-bottom:1px solid var(--border);">No</th><th style="padding:7px 8px;text-align:left;border-bottom:1px solid var(--border);">Nama</th><th style="padding:7px 8px;text-align:right;border-bottom:1px solid var(--border);">SHU</th></tr></thead><tbody>';
+      g.items.forEach(function(n,idx){
+        html += '<tr'+(idx%2===1?' style="background:#f9f9f9;"':'')+'><td style="padding:6px 8px;border-bottom:1px solid var(--border);">'+(idx+1)+'</td><td style="padding:6px 8px;border-bottom:1px solid var(--border);">'+escapeHtml(n)+'</td><td style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:right;" class="mono">'+fmt(Math.round(owners[n]||0))+'</td></tr>';
+      });
+      html += '</tbody></table></div>';
+    });
+  }
+  html += '</div>';
+
+  const statusTxt = cfg.disahkan ? ('<span style="color:var(--ok);font-weight:700;">Sudah disahkan</span>' + (cfg.disahkanPada? ' <span style="color:var(--muted);font-size:12px;">('+fmtDateShort(cfg.disahkanPada)+')</span>':'')) : '<span style="color:var(--muted);">Belum disahkan</span>';
+  html += '<div class="card" style="padding:14px 16px;margin-bottom:10px;">';
+  html += '<div style="font-weight:800;font-size:14px;margin-bottom:6px;">Status RAT</div>';
+  html += '<div style="margin-bottom:8px;font-size:13px;">'+statusTxt+'</div>';
+  if(!cfg.disahkan){
+    html += '<button class="btn btn-primary" onclick="sahkanMppsRAT()">Sahkan Hasil RAT (simpan riwayat)</button>';
+    html += '<div class="hint" style="margin:8px 0 0;font-size:11px;">Pengesahan menyimpan snapshot hasil perhitungan sebagai riwayat. Tidak mengubah saldo tabungan/kas otomatis.</div>';
+  } else {
+    html += '<button class="btn btn-outline btn-sm" onclick="batalSahkanMppsRAT()">Batalkan status sah</button>';
+  }
+  html += '</div>';
+  return html;
+}
 function renderAdminSHU(user){
   const atur = DB.koperasi.aturKeuangan || {};
   const dana = atur.dana || {};
@@ -9958,11 +10149,15 @@ function renderAdminSHU(user){
   html += '</div>';
   html += '<div class="hint" style="margin:0 0 8px;">PDF per kelompok = satu file untuk tiap kelompok. PDF Gabungan = satu PDF berisi semua kelompok (untuk admin). Excel = satu file, berisi sheet ADMIN + sheet per kelompok.</div>';
 
-  html += '<div class="tab-bar" style="display:flex;gap:4px;margin:14px 0 10px;border-bottom:1px solid var(--border);padding-bottom:4px;">';
+  html += '<div class="tab-bar" style="display:flex;gap:4px;margin:14px 0 10px;border-bottom:1px solid var(--border);padding-bottom:4px;flex-wrap:wrap;">';
   html += '<button class="btn '+(tab==='saham'?'btn-primary':'btn-outline')+' btn-sm" onclick="pilihTabSHU(\'saham\')">SHU Saham</button>';
   html += '<button class="btn '+(tab==='tabungan'?'btn-primary':'btn-outline')+' btn-sm" onclick="pilihTabSHU(\'tabungan\')">Bagi Hasil Tabungan</button>';
+  html += '<button class="btn '+(tab==='mpps'?'btn-primary':'btn-outline')+' btn-sm" onclick="pilihTabSHU(\'mpps\')">MPPS / RAT</button>';
   html += '</div>';
 
+  if(tab==='mpps'){
+    return html + renderMppsTab();
+  }
   if(tab==='saham'){
     html += '<div class="card" style="padding:12px 18px;margin-bottom:12px;">';
     html += '<div class="section-label" style="margin:0 0 8px;">Alokasi SHU per Jenis Saham</div>';
