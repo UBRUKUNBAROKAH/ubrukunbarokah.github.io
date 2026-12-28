@@ -1,4 +1,4 @@
-const CACHE = 'rukun-barokah-v157';
+const CACHE = 'rukun-barokah-v158';
 
 // App shell yang di-cache saat install.
 // Pastikan semua file ini benar-benar ada di root repo.
@@ -38,8 +38,12 @@ self.addEventListener('fetch', e => {
   // Jangan cache request lintas-origin (Supabase API, CDN, WhatsApp gateway).
   if (url.origin !== self.location.origin) return;
 
+  // HTML (index.html) selalu diambil langsung dari server agar update versi
+  // tidak tertahan HTTP cache WebView/browser.
+  const options = (req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('/index.html'))
+    ? { cache: 'no-store' } : undefined;
   e.respondWith(
-    fetch(req)
+    fetch(req, options)
       .then(res => {
         // Update cache hanya untuk response yang valid.
         if (res && res.ok && res.type === 'basic') {
