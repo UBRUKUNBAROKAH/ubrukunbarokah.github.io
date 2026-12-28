@@ -1506,7 +1506,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v156';
+const APP_BUILD = 'v157';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -10117,6 +10117,7 @@ function renderMppsTab(){
   html += '<div class="lr-row"><span>Bagian pengurus ('+pengurusPersen+'%)</span><span class="mono" style="font-weight:700;">'+fmt(bagianPengurus)+'</span></div>';
   html += '<div class="lr-row"><span>Bagian pemegang saham ('+(100-pengurusPersen)+'%)</span><span class="mono" style="font-weight:700;">'+fmt(bagianSaham)+'</span></div>';
   html += '<div class="lr-row"><span>SHU Tabungan</span><span class="mono" style="font-weight:700;color:var(--muted);">DITAHAN</span></div>';
+  html += '<button class="btn btn-outline btn-block" style="margin-top:10px;" onclick="exportMppsPdfPerKelompok()">Download PDF per Kelompok (semua)</button>';
   html += '</div>';
 
   html += '<div class="card" style="padding:14px 16px;margin-bottom:10px;">';
