@@ -1506,7 +1506,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v159';
+const APP_BUILD = 'v160';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -10127,11 +10127,11 @@ function renderMppsTab(){
   html += '<div class="lr-row"><span>Bagian pengurus ('+pengurusPersen+'%)</span><span class="mono" style="font-weight:700;">'+fmt(bagianPengurus)+'</span></div>';
   html += '<div class="lr-row"><span>Bagian pemegang saham ('+(100-pengurusPersen)+'%)</span><span class="mono" style="font-weight:700;">'+fmt(bagianSaham)+'</span></div>';
   html += '<div class="lr-row"><span>SHU Tabungan</span><span class="mono" style="font-weight:700;color:var(--muted);">DITAHAN</span></div>';
-  html += '<button class="btn btn-outline btn-block" style="margin-top:10px;" onclick="exportMppsPdfPerKelompok()">Download PDF per Kelompok (semua)</button>';
   html += '</div>';
 
   html += '<div class="card" style="padding:14px 16px;margin-bottom:10px;">';
-  html += '<div class="flex-between" style="gap:8px;align-items:flex-start;margin-bottom:4px;"><div style="min-width:0;"><div style="font-weight:800;font-size:14px;">Pembagian ke Pemegang Saham</div><div class="hint" style="margin:2px 0 0;font-size:11.5px;line-height:1.5;">Dibagi proporsional berdasarkan kepemilikan/bobot saham. '+ownerList.length+' penerima, total '+fmt(totalOwner)+'.</div></div><button class="btn btn-outline btn-sm" style="flex-shrink:0;" onclick="exportMppsPdfPerKelompok()">PDF per kelompok</button></div>';
+  html += '<div style="font-weight:800;font-size:14px;margin-bottom:4px;">Pembagian ke Pemegang Saham</div>';
+  html += '<div class="hint" style="margin:0 0 8px;font-size:11.5px;line-height:1.5;">Dibagi proporsional berdasarkan kepemilikan/bobot saham. '+ownerList.length+' penerima, total '+fmt(totalOwner)+'.</div>';
   if(!ownerList.length){
     html += '<div class="hint">Belum ada pemilik saham.</div>';
   } else {
@@ -10571,7 +10571,6 @@ function renderAdminSaham(user){
         <option value="">Semua kelompok</option>
         ${kelompokOptions}
       </select>
-      <button class="btn btn-outline btn-compact" onclick="exportToPDF('saham','')" title="Download PDF per kelompok (semua)">${ICONS.pdf||'PDF'} PDF/kelompok</button>
       <button class="btn btn-outline btn-compact" onclick="openExportModal('saham')" title="Export lainnya">${ICONS.download}</button>
       <button class="btn btn-outline btn-compact" onclick="openImportModal('saham')" title="Import CSV">${ICONS.upload}</button>
       <button class="btn btn-primary btn-compact" onclick="bukaPemilikSahamBaru()">${ICONS.plus} Tambah</button>
