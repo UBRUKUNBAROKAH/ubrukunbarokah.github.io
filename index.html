@@ -1506,7 +1506,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v154';
+const APP_BUILD = 'v155';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -10515,7 +10515,8 @@ function renderAdminSaham(user){
         <option value="">Semua kelompok</option>
         ${kelompokOptions}
       </select>
-      <button class="btn btn-outline btn-compact" onclick="openExportModal('saham')" title="Export">${ICONS.download}</button>
+      <button class="btn btn-outline btn-compact" onclick="exportToPDF('saham','')" title="Download PDF per kelompok (semua)">${ICONS.pdf||'PDF'} PDF/kelompok</button>
+      <button class="btn btn-outline btn-compact" onclick="openExportModal('saham')" title="Export lainnya">${ICONS.download}</button>
       <button class="btn btn-outline btn-compact" onclick="openImportModal('saham')" title="Import CSV">${ICONS.upload}</button>
       <button class="btn btn-primary btn-compact" onclick="bukaPemilikSahamBaru()">${ICONS.plus} Tambah</button>
     </div>
