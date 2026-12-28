@@ -1506,7 +1506,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v151';
+const APP_BUILD = 'v152';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -3214,6 +3214,7 @@ const ADMIN_MORE_ITEMS = [
   {p:'admin_kas', ic:'wallet', label:'POSISI UANG'},
   {p:'admin_usermgmt', ic:'user_cog', label:'User Management'},
   {p:'admin_shu', ic:'percent', label:'SHU'},
+  {p:'admin_mpps', ic:'report', label:'MPPS / RAT'},
   {p:'admin_laporan', ic:'report', label:'Laporan'},
   {p:'admin_laporan_ringkas', ic:'ringkas', label:'Laporan Ringkas'},
   {p:'admin_suratsp', ic:'report', label:'Surat SP'},
@@ -5126,6 +5127,7 @@ function renderContent(){
     admin_laporan: renderAdminLaporan,
     admin_laporan_ringkas: renderAdminLaporanRingkas,
     admin_shu: renderAdminSHU,
+    admin_mpps: renderAdminMpps,
     admin_suratsp: renderAdminSuratSP,
     admin_suratsp_riwayat: renderAdminSuratSPRiwayat,
     admin_suratsp_laporan: renderSuratSPLaporan,
@@ -10005,6 +10007,13 @@ async function batalSahkanMppsRAT(){
     renderContent();
   }, 'Ya, batalkan');
 }
+function renderAdminMpps(user){
+  const tahun = String(currentSubState.mppsTahun || new Date().getFullYear());
+  let html = '';
+  html += '<div class="page-title">MPPS / RAT<span class="sub">Pembagian SHU Saham Tahunan</span></div>';
+  html += renderMppsTab();
+  return html;
+}
 function renderMppsTab(){
   const tahun = String(currentSubState.mppsTahun || new Date().getFullYear());
   const cfg = getMppsConfig(tahun);
@@ -10149,15 +10158,11 @@ function renderAdminSHU(user){
   html += '</div>';
   html += '<div class="hint" style="margin:0 0 8px;">PDF per kelompok = satu file untuk tiap kelompok. PDF Gabungan = satu PDF berisi semua kelompok (untuk admin). Excel = satu file, berisi sheet ADMIN + sheet per kelompok.</div>';
 
-  html += '<div class="tab-bar" style="display:flex;gap:4px;margin:14px 0 10px;border-bottom:1px solid var(--border);padding-bottom:4px;flex-wrap:wrap;">';
+  html += '<div class="tab-bar" style="display:flex;gap:4px;margin:14px 0 10px;border-bottom:1px solid var(--border);padding-bottom:4px;">';
   html += '<button class="btn '+(tab==='saham'?'btn-primary':'btn-outline')+' btn-sm" onclick="pilihTabSHU(\'saham\')">SHU Saham</button>';
   html += '<button class="btn '+(tab==='tabungan'?'btn-primary':'btn-outline')+' btn-sm" onclick="pilihTabSHU(\'tabungan\')">Bagi Hasil Tabungan</button>';
-  html += '<button class="btn '+(tab==='mpps'?'btn-primary':'btn-outline')+' btn-sm" onclick="pilihTabSHU(\'mpps\')">MPPS / RAT</button>';
   html += '</div>';
 
-  if(tab==='mpps'){
-    return html + renderMppsTab();
-  }
   if(tab==='saham'){
     html += '<div class="card" style="padding:12px 18px;margin-bottom:12px;">';
     html += '<div class="section-label" style="margin:0 0 8px;">Alokasi SHU per Jenis Saham</div>';
