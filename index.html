@@ -1506,7 +1506,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v153';
+const APP_BUILD = 'v154';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -3213,7 +3213,6 @@ function defaultPageFor(role){
 const ADMIN_MORE_ITEMS = [
   {p:'admin_kas', ic:'wallet', label:'POSISI UANG'},
   {p:'admin_usermgmt', ic:'user_cog', label:'User Management'},
-  {p:'admin_shu', ic:'percent', label:'SHU'},
   {p:'admin_mpps', ic:'report', label:'MPPS / RAT'},
   {p:'admin_laporan', ic:'report', label:'Laporan'},
   {p:'admin_laporan_ringkas', ic:'ringkas', label:'Laporan Ringkas'},
@@ -5126,7 +5125,6 @@ function renderContent(){
     admin_usermgmt: renderAdminUserMgmt,
     admin_laporan: renderAdminLaporan,
     admin_laporan_ringkas: renderAdminLaporanRingkas,
-    admin_shu: renderAdminSHU,
     admin_mpps: renderAdminMpps,
     admin_suratsp: renderAdminSuratSP,
     admin_suratsp_riwayat: renderAdminSuratSPRiwayat,
