@@ -1506,7 +1506,7 @@ const NAV_ICONS = {
 const SESSION_KEY = 'ub_rukun_barokah_session_v1';
 // Versi build ditampilkan di halaman login. Berguna saat satu HP bermasalah:
 // kita bisa memastikan HP itu benar-benar memakai versi aplikasi terbaru.
-const APP_BUILD = 'v160';
+const APP_BUILD = 'v161';
 
 // Ambil SEMUA baris tabel (Supabase default cuma 1000 baris; tabel besar perlu dipaginasi)
 async function fetchAllRows(table, select = '*') {
@@ -2406,6 +2406,7 @@ async function upsertToSupabase(table, data) {
 // ---- Persist: simpan langsung ke Supabase (tanpa localStorage) ----
 let _syncTimeout = null;
 function persist() {
+  if(isPreviewMode()) return; // mode preview: jangan simpan ke server
   if (_syncTimeout) clearTimeout(_syncTimeout);
   _syncTimeout = setTimeout(async () => {
     try {
@@ -2425,6 +2426,10 @@ function persist() {
 
 // ---- Immediate persist (bypasses debounce, waits for confirmation) ----
 async function persistNow() {
+  if(isPreviewMode()){
+    try{ toast('Mode preview: perubahan TIDAK disimpan ke server'); }catch(e){}
+    return { ok: true, preview:true };
+  } // mode preview: simulasi sukses, tidak menyentuh server
   if (!DB_LOADED) return { ok: false, err: new Error('Data belum dimuat. Muat ulang halaman.') };
   if (_syncTimeout) { clearTimeout(_syncTimeout); _syncTimeout = null; }
   try {
@@ -2437,6 +2442,7 @@ async function persistNow() {
 }
 
 async function syncAllToSupabase() {
+  if(isPreviewMode()) return { skipped:'preview' };
   if (!DB_LOADED) return;
 
   const errors = [];
@@ -2842,9 +2848,13 @@ async function boot() {
     return;
   }
   fixAngsuranHantuV81();
-  mulaiSyncTelegram();
+  if(!isPreviewMode()) mulaiSyncTelegram();
   applyKoperasiBranding();
-  const user = currentUser();
+  let user = currentUser();
+  if(!user && isPreviewMode()){
+    const pu = pilihUserPreview();
+    if(pu){ setSession(pu); user = pu; }
+  }
   if(!user){
     document.getElementById('login-screen').style.display='flex';
     document.getElementById('app-screen').style.display='none';
@@ -2854,6 +2864,14 @@ async function boot() {
   document.getElementById('login-screen').style.display='none';
   document.getElementById('app-screen').style.display='flex';
   document.getElementById('header-role').textContent = roleLabel(user.role);
+  if(isPreviewMode()){
+    const b=document.querySelector('.hdr-brand'); if(b) b.textContent = (b.textContent||'') + ' · DEV';
+    const n=document.querySelector('.brand-name'); if(n) n.textContent = (n.textContent||'') + ' · DEV';
+    const badge = document.createElement('div');
+    badge.textContent = 'PREVIEW DEV · tidak menyimpan ke server';
+    badge.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99999;background:#b45309;color:#fff;font:700 11px/1.2 sans-serif;padding:6px 10px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:.92;pointer-events:none;';
+    document.body.appendChild(badge);
+  }
   currentPage = defaultPageFor(user.role);
   currentSubState = {};
   renderNav();
@@ -2970,18 +2988,44 @@ function addLog(aksi, detail, waktuTransaksi){
 /* =========================================================
    SESSION / AUTH
 ========================================================= */
+const PREVIEW_ROLE = new URLSearchParams(location.search).get('preview_role');
+const PREVIEW_USER = new URLSearchParams(location.search).get('preview_user');
+let _previewSession = null;
+function isPreviewMode(){
+  const local = ['localhost','127.0.0.1',''].includes(location.hostname) || location.protocol === 'file:';
+  return !!(local && PREVIEW_ROLE && sessionStorage.getItem('ub_dev_preview')==='1');
+}
+function sessionStorageKey(){ return isPreviewMode() ? (SESSION_KEY + '_preview_' + PREVIEW_ROLE) : SESSION_KEY; }
 function getSession(){
-  const raw = sessionStorage.getItem(SESSION_KEY);
+  if(isPreviewMode() && _previewSession) return _previewSession;
+  const raw = sessionStorage.getItem(sessionStorageKey());
   return raw ? JSON.parse(raw) : null;
 }
 function setSession(user){
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify({userId:user.id, role:user.role}));
+  const s = {userId:user.id, role:user.role};
+  if(isPreviewMode()){ _previewSession = s; return; }
+  sessionStorage.setItem(sessionStorageKey(), JSON.stringify(s));
 }
-function clearSession(){ sessionStorage.removeItem(SESSION_KEY); }
+function clearSession(){
+  if(isPreviewMode()){ _previewSession = null; return; }
+  sessionStorage.removeItem(sessionStorageKey());
+}
 function currentUser(){
   const s = getSession();
   if(!s) return null;
   return DB.users.find(u=>u.id===s.userId) || null;
+}
+function pilihUserPreview(){
+  const role = PREVIEW_ROLE;
+  const users = (DB.users||[]).filter(u=>u.role===role && u.status!=='nonaktif');
+  if(!users.length) return null;
+  if(PREVIEW_USER){
+    const picked = users.find(u=>u.id===PREVIEW_USER || u.username===PREVIEW_USER);
+    if(picked) return picked;
+  }
+  const defaults = {admin:'ery', koordinator:'LAOSAN', nasabah:'hasan'};
+  const def = defaults[role];
+  return users.find(u=>u.username===def) || users[0];
 }
 
 async function handleLogin(){
@@ -3145,6 +3189,7 @@ function handleLogout(){
   const u = currentUser();
   // skip catat log keluar aplikasi (hanya untuk memenuhi kuota log, aktivitas harian tidak ikut simpan ke DB)
   clearSession();
+  if(isPreviewMode()){ location.href='dev-preview.html'; return; }
   document.getElementById('login-username').value='';
   document.getElementById('login-password').value='';
   boot();
@@ -9083,6 +9128,7 @@ function renderAdminPengaturan(user){
       <button class="${tab==='keuangan'?'active':''}" onclick="setPengaturanTab('keuangan')">Aturan Keuangan</button>
       <button class="${tab==='wa'?'active':''}" onclick="setPengaturanTab('wa')">Notifikasi</button>
       <button class="${tab==='tampilan'?'active':''}" onclick="setPengaturanTab('tampilan')">Tampilan</button>
+      <button class="${tab==='sistem'?'active':''}" onclick="setPengaturanTab('sistem')">Sistem</button>
     </div>
     ${tab==='profil' ? renderPengaturanProfil() : ''}
     ${tab==='tabungan' ? renderPengaturanJenisTabungan() : ''}
@@ -9091,8 +9137,124 @@ function renderAdminPengaturan(user){
     ${tab==='keuangan' ? renderPengaturanKeuangan() : ''}
     ${tab==='wa' ? renderPengaturanWA() : ''}
     ${tab==='tampilan' ? renderPengaturanTampilan() : ''}
+    ${tab==='sistem' ? renderPengaturanSistem() : ''}
   `;
 }
+async function muatInfoSistem(){
+  const box = document.getElementById('sistem-info-box');
+  if(box) box.innerHTML = '<div class="muted" style="font-size:13px;">Memuat info penggunaan server...</div>';
+  const hasil = { dbBytes:null, dbError:null, tables:[], checkedAt:new Date().toISOString() };
+  // 1) Coba RPC get_db_usage() (opsional, paling akurat). Jika belum dipasang, lanjut fallback.
+  try{
+    const { data, error } = await supabaseClient.rpc('get_db_usage');
+    if(!error && data){
+      const row = Array.isArray(data) ? data[0] : data;
+      if(row && (row.db_bytes!=null || row.size_bytes!=null)){
+        hasil.dbBytes = Number(row.db_bytes ?? row.size_bytes);
+      }
+    } else if(error){
+      hasil.dbError = error.message || String(error);
+    }
+  }catch(e){ hasil.dbError = e.message || String(e); }
+
+  // 2) Estimasi ukuran per tabel (fallback/pendamping): ambil semua baris lalu ukur JSON.
+  //    Ini mendekati ukuran data (bukan ukuran disk index/overhead Postgres).
+  const tabel = [
+    ['users','Nasabah/User'],['tabungan_accounts','Akun Tabungan'],['tabungan_tx','Transaksi Tabungan'],
+    ['pembiayaan','Pembiayaan'],['pembiayaan_seq','Nomor Akad'],['kepemilikan_saham','Kepemilikan Saham'],
+    ['pengaturan_saham','Pengaturan Saham'],['pengaturan_koperasi','Pengaturan Koperasi'],
+    ['logs','Log Aktivitas'],['kolektibilitas','Kolektibilitas']
+  ];
+  let totalJson = 0;
+  for(const [name,label] of tabel){
+    try{
+      const rows = await fetchAllRows(TABLES[name]||name, '*');
+      const bytes = new Blob([JSON.stringify(rows)]).size;
+      totalJson += bytes;
+      hasil.tables.push({name,label,count:rows.length,bytes});
+    }catch(e){
+      hasil.tables.push({name,label,count:null,bytes:null,err:e.message||String(e)});
+    }
+  }
+  hasil.jsonBytes = totalJson;
+  if(hasil.dbBytes==null) hasil.dbBytesApprox = totalJson; // fallback tampilan
+  window._sistemInfo = hasil;
+  renderInfoSistemBox();
+}
+function fmtBytes(b){
+  if(b==null || isNaN(b)) return '-';
+  const n = Number(b);
+  if(n < 1024) return n + ' B';
+  if(n < 1024*1024) return (n/1024).toFixed(1) + ' KB';
+  if(n < 1024*1024*1024) return (n/1024/1024).toFixed(2) + ' MB';
+  return (n/1024/1024/1024).toFixed(2) + ' GB';
+}
+function renderInfoSistemBox(){
+  const box = document.getElementById('sistem-info-box');
+  const info = window._sistemInfo;
+  if(!box || !info){ if(box) box.innerHTML='<div class="muted">Belum ada data.</div>'; return; }
+  const limitMb = Number((window._sistemLimitMb)||500); // default free plan 500MB
+  const limitBytes = limitMb * 1024 * 1024;
+  const used = info.dbBytes!=null ? info.dbBytes : info.dbBytesApprox;
+  const isExact = info.dbBytes!=null;
+  const pct = used!=null ? Math.min(100, (used/limitBytes)*100) : 0;
+  const sisa = used!=null ? Math.max(0, limitBytes - used) : null;
+  const warn = pct >= 90 ? '#dc2626' : (pct >= 70 ? '#d97706' : '#2f6a3a');
+  let html = '';
+  html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">';
+  html += `<div style="background:#f7f5f0;border:1px solid var(--border);border-radius:12px;padding:12px;"><div style="font-size:11px;color:var(--muted);font-weight:700;letter-spacing:.4px;">TERPAKAI ${isExact?'(DATABASE)':'(ESTIMASI DATA)'}</div><div style="font-size:22px;font-weight:800;color:${warn};margin-top:4px;">${fmtBytes(used)}</div></div>`;
+  html += `<div style="background:#f7f5f0;border:1px solid var(--border);border-radius:12px;padding:12px;"><div style="font-size:11px;color:var(--muted);font-weight:700;letter-spacing:.4px;">SISA (DARI LIMIT ${limitMb} MB)</div><div style="font-size:22px;font-weight:800;color:#2f6a3a;margin-top:4px;">${fmtBytes(sisa)}</div></div>`;
+  html += '</div>';
+  html += `<div style="background:#eee;border-radius:999px;height:10px;overflow:hidden;margin-bottom:6px;"><div style="height:100%;width:${pct.toFixed(2)}%;background:${warn};"></div></div>`;
+  html += `<div style="font-size:12px;color:var(--muted);margin-bottom:12px;">${pct.toFixed(2)}% terpakai dari limit ${limitMb} MB. ${isExact?'<span style="color:#2f6a3a;font-weight:700;">Sumber: ukuran database server (akurat).</span>':'<span style="color:#b45309;font-weight:700;">Sumber: estimasi ukuran data JSON (belum termasuk index/overhead). Pasang RPC <code>get_db_usage()</code> untuk angka akurat.</span>'}</div>`;
+  html += '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Dicek: '+new Date(info.checkedAt).toLocaleString('id-ID')+'</div>';
+  // table breakdown
+  const rows = (info.tables||[]).slice().sort((a,b)=>(b.bytes||0)-(a.bytes||0));
+  html += '<div style="overflow:auto;"><table style="width:100%;border-collapse:collapse;font-size:12.5px;"><thead><tr style="background:#efe7d6;"><th style="padding:7px 8px;text-align:left;">Tabel</th><th style="padding:7px 8px;text-align:right;">Baris</th><th style="padding:7px 8px;text-align:right;">Ukuran data</th></tr></thead><tbody>';
+  rows.forEach((r,i)=>{
+    html += `<tr style="background:${i%2?'#faf8f4':'#fff'};"><td style="padding:6px 8px;border-bottom:1px solid var(--border);">${escapeHtml(r.label)}</td><td style="padding:6px 8px;text-align:right;border-bottom:1px solid var(--border);">${r.count==null?'-':r.count}</td><td style="padding:6px 8px;text-align:right;border-bottom:1px solid var(--border);">${r.bytes==null?'-':fmtBytes(r.bytes)}</td></tr>`;
+  });
+  html += `<tr style="font-weight:800;background:#f3efe7;"><td style="padding:7px 8px;">TOTAL (estimasi data)</td><td style="padding:7px 8px;"></td><td style="padding:7px 8px;text-align:right;">${fmtBytes(info.jsonBytes)}</td></tr>`;
+  html += '</tbody></table></div>';
+  if(info.dbError && !isExact){
+    html += '<div class="hint" style="margin-top:8px;">Info RPC: '+escapeHtml(info.dbError)+'</div>';
+  }
+  box.innerHTML = html;
+}
+function renderPengaturanSistem(){
+  const limit = Number((window._sistemLimitMb)||500);
+  setTimeout(()=>{ if(!window._sistemInfo) muatInfoSistem(); else renderInfoSistemBox(); }, 0);
+  return `
+    <div class="card">
+      <div class="card-title" style="margin-bottom:6px;">Penggunaan Server (Supabase)</div>
+      <div class="hint" style="margin-bottom:12px;">Menampilkan ukuran database yang terpakai dan sisa dari limit paket. Angka akurat butuh fungsi RPC <code>get_db_usage()</code> di Supabase (lihat petunjuk di bawah). Tanpa itu, aplikasi menampilkan estimasi ukuran data.</div>
+      <div class="form-row" style="max-width:260px;"><label>Limit paket (MB)</label><input type="number" id="sistem-limit-mb" value="${limit}" min="1" oninput="window._sistemLimitMb=Number(this.value)||500; renderInfoSistemBox();"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px;">
+        <button class="btn btn-primary btn-sm" onclick="muatInfoSistem()">Muat ulang</button>
+        <button class="btn btn-outline btn-sm" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('sql-rpc-box').innerText).then(()=>toast('SQL disalin'))">Salin SQL RPC</button>
+      </div>
+      <div id="sistem-info-box"><div class="muted" style="font-size:13px;">Memuat info penggunaan server...</div></div>
+    </div>
+    <div class="card">
+      <div class="card-title" style="margin-bottom:6px;">Pasang RPC untuk angka akurat (sekali saja)</div>
+      <div class="hint" style="margin-bottom:8px;">Jalankan SQL ini di Supabase Dashboard → SQL Editor. Setelah itu tombol "Muat ulang" akan menampilkan ukuran database asli.</div>
+      <pre id="sql-rpc-box" style="white-space:pre-wrap;background:#f7f5f0;border:1px solid var(--border);border-radius:10px;padding:12px;font-size:12px;line-height:1.5;overflow:auto;">create or replace function public.get_db_usage()
+returns json
+language sql
+security definer
+as $$
+  select json_build_object(
+    'db_bytes', pg_database_size(current_database()),
+    'db_pretty', pg_size_pretty(pg_database_size(current_database()))
+  );
+$$;
+
+revoke all on function public.get_db_usage() from public;
+grant execute on function public.get_db_usage() to anon, authenticated;</pre>
+      <div class="hint" style="margin-top:8px;">Catatan: untuk angka 100% resmi (termasuk storage bucket/auth), tetap rujukan paling pasti adalah Supabase Dashboard → Settings → Usage.</div>
+    </div>`;
+}
+
 function renderPengaturanWA(){
   const cfg = waSettings();
   const sub = currentSubState.notifSub || '';
